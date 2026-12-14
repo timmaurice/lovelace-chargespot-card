@@ -297,7 +297,10 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelector('.since')?.textContent).toBe('seit 6 Std.');
   });
 
-  it('shows an own point label first and moves the plugs to the second line', async () => {
+  it('shows plugs and power on one line, or an own label first with the plugs on the second line', async () => {
+    const plain = await render({ entities: ['sensor.a'] });
+    expect(plain.querySelector('.point .plugs')?.textContent).toBe('Type 2 · 22 kW AC');
+    expect(plain.querySelectorAll('.point .info > span')).toHaveLength(2);
     const root = await render({ entities: ['sensor.a'], labels: { 'sensor.a': 'Left' } });
     expect(root.querySelector('.point .plugs')?.textContent).toBe('Left');
     expect(root.querySelector('.point .power')?.textContent).toBe('Type 2 · 22 kW AC');
@@ -398,6 +401,23 @@ describe('ChargeSpotCard', () => {
     const root = await render({ ...config, sort_by_distance: true });
     expect(names(root)).toEqual(['Bahnhof', 'Alexanderplatz Berlin']);
     expect([...root.querySelectorAll('.distance')].map((d) => d.textContent)).toEqual(['2,8 km']);
+  });
+
+  it('highlights a point and its site count only when their status changes live', async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.b'] });
+    const card = root.host as ChargeSpotCard;
+    const changed = () => [...root.querySelectorAll('.changed')].map((e) => e.className.split(' ')[0]);
+    expect(changed()).toEqual([]);
+    card.hass = { ...hass, states: { ...hass.states, 'sensor.b': { ...hass.states['sensor.b'], state: 'AVAILABLE' } } };
+    await card.updateComplete;
+    expect(changed()).toEqual(['summary', 'point']);
+    const points = root.querySelectorAll('.point');
+    expect(points[0].classList.contains('changed')).toBe(false);
+    expect(points[1].getAttribute('style')).toContain('--cs-available');
+    // The card drops the class by itself after two seconds, so the next change animates again.
+    await new Promise((r) => setTimeout(r, 2100));
+    await card.updateComplete;
+    expect(changed()).toEqual([]);
   });
 
   it('hides sites without a free point, and says so when none is left', async () => {

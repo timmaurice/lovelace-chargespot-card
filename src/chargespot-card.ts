@@ -240,6 +240,9 @@ export function formatDistance(km: number, language: string, imperial = false): 
   return fmt(km, 'kilometer', km < 10 ? 1 : 0);
 }
 
+/** How long a live status change stays highlighted. */
+const CHANGE_MS = 2000;
+
 export const freeCount = (station: Station) =>
   station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
 
@@ -351,6 +354,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   @state() private _toggled = new Set<string>();
   @state() private _history: HistoryStates = {};
   private _historyAt = 0;
+  // Last seen value per point (status) and site (free count), and when it changed, to animate live changes.
+  private _seen = new Map<string, { value: string; at: number }>();
   private _ticker?: number;
 
   // The occupied-since times move on even when no state does.
@@ -510,12 +515,19 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       since = localize(this.hass, 'card.since', { duration: atLeast ? `> ${duration}` : duration });
     }
 
+    const changed = this._justChanged(entityId, status);
     return html`
-      <button class="point" @click=${() => this._moreInfo(entityId)}>
+      <button
+        class="point ${changed ? 'changed' : ''}"
+        style="--cs-flash: var(--cs-${status})"
+        @click=${() => this._moreInfo(entityId)}
+      >
         <ha-icon class="plug ${status}" .icon=${icon}></ha-icon>
         <span class="info">
-          <span class="plugs">${custom ?? label}</span>
-          ${custom || power ? html`<span class="power">${[custom ? label : '', power].filter(Boolean).join(' · ')}</span>` : nothing}
+          <span class="plugs"
+            >${custom ?? label}${!custom && power ? html`<span class="power"> · ${power}</span>` : nothing}</span
+          >
+          ${custom ? html`<span class="power">${[label, power].filter(Boolean).join(' · ')}</span>` : nothing}
           ${id ? html`<span class="evse-id">${splitEvseId(id)[0]}<strong>${splitEvseId(id)[1]}</strong></span>` : nothing}
         </span>
         <span class="state">
@@ -524,6 +536,21 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
         </span>
       </button>
     `;
+  }
+
+  /**
+   * Whether `key` changed to `value` in the last two seconds. The first value seen is not a change,
+   * so nothing animates on page load. A render after the two seconds drops the class again, so the
+   * next change adds it anew and the animation plays again.
+   */
+  private _justChanged(key: string, value: string): boolean {
+    const seen = this._seen.get(key);
+    if (!seen) this._seen.set(key, { value, at: 0 });
+    else if (seen.value !== value) {
+      this._seen.set(key, { value, at: Date.now() });
+      setTimeout(() => this.requestUpdate(), CHANGE_MS);
+    }
+    return Date.now() - (this._seen.get(key)?.at ?? 0) < CHANGE_MS;
   }
 
   private _renderKinds(station: Station): TemplateResult[] {
@@ -553,6 +580,9 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     // A missing entity has no address, so it is its own group: show the warning without a header.
     if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
     const free = freeCount(station);
+    // Points of a folded site are not drawn, but their status is tracked so unfolding shows no stale change.
+    for (const p of station.points) this._justChanged(p.entityId, availability(p.stateObj?.state));
+    const freeChanged = this._justChanged(`site:${station.key}`, String(free));
     const total = station.points.length;
     const open = Boolean(this._config.collapsed) === this._toggled.has(station.key);
     return html`
@@ -561,7 +591,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-right'}></ha-icon>
           <span class="name">${station.name}</span>
           ${this._renderTrend(station)}
-          <span class="summary ${free ? 'available' : 'occupied'}">
+          <span class="summary ${free ? 'available' : 'occupied'} ${freeChanged ? 'changed' : ''}">
             ${localize(this.hass, 'card.free', { free, total })}
           </span>
         </button>

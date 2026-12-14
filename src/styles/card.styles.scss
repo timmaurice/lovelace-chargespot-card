@@ -105,8 +105,47 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 0;
+  padding: 3px 0;
   cursor: pointer;
+}
+
+// A point that just became free or occupied flashes in its new colour, and its plug and the site's count pop.
+@keyframes cs-flash {
+  // The shadow widens the flash past the icon and text without moving them.
+  from {
+    background: color-mix(in srgb, var(--cs-flash) 25%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--cs-flash) 25%, transparent);
+  }
+  to {
+    background: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@keyframes cs-pop {
+  40% {
+    transform: scale(1.3);
+  }
+}
+
+.point.changed {
+  border-radius: 8px;
+  animation: cs-flash 2s ease-out;
+}
+
+.point.changed .plug,
+.point.changed .status,
+.summary.changed {
+  animation: cs-pop 0.5s ease-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .point.changed,
+  .point.changed .plug,
+  .point.changed .status,
+  .summary.changed {
+    animation: none;
+  }
 }
 
 .point:focus-visible {
@@ -139,6 +178,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  line-height: 1.35;
 }
 
 .power {
