@@ -1,0 +1,17 @@
+{
+  "card": {
+    "free": "{free} von {total} frei",
+    "entity_not_found": "Entität nicht gefunden: {entity}",
+    "no_entities": "Füge im Karten-Editor einen Ladepunkt hinzu.",
+    "status": {
+      "available": "Frei",
+      "occupied": "Belegt",
+      "out_of_order": "Außer Betrieb",
+      "unknown": "Unbekannt"
+    }
+  },
+  "editor": {
+    "title": "Titel",
+    "entities": "Ladepunkte"
+  }
+}

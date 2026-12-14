@@ -1,0 +1,17 @@
+{
+  "card": {
+    "free": "{free} of {total} free",
+    "entity_not_found": "Entity not found: {entity}",
+    "no_entities": "Add a charging point in the card editor.",
+    "status": {
+      "available": "Available",
+      "occupied": "Occupied",
+      "out_of_order": "Out of order",
+      "unknown": "Unknown"
+    }
+  },
+  "editor": {
+    "title": "Title",
+    "entities": "Charging points"
+  }
+}

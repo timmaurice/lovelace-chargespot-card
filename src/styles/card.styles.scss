@@ -1,0 +1,81 @@
+:host {
+  --cs-available: var(--success-color, #43a047);
+  --cs-occupied: var(--warning-color, #ffa600);
+  --cs-out_of_order: var(--error-color, #db4437);
+  --cs-unknown: var(--disabled-color, #bdbdbd);
+}
+
+.card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.name {
+  font-weight: 500;
+}
+
+.address {
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+}
+
+.point {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.point:focus-visible {
+  outline: 2px solid var(--primary-color);
+  border-radius: 4px;
+}
+
+.info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.power {
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+}
+
+.status,
+.summary {
+  white-space: nowrap;
+  font-size: 0.85em;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+@each $status in available, occupied, out_of_order, unknown {
+  .plug.#{$status} {
+    color: var(--cs-#{$status});
+  }
+  .status.#{$status},
+  .summary.#{$status} {
+    color: var(--cs-#{$status});
+    background: color-mix(in srgb, var(--cs-#{$status}) 15%, transparent);
+  }
+}
+
+.warning {
+  color: var(--warning-color);
+}
