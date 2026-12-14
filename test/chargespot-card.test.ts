@@ -4,7 +4,9 @@ import {
   ChargeSpotCard,
   changedSince,
   cleanSiteName,
+  distanceKm,
   evseId,
+  formatDistance,
   formatDuration,
   freeTimeline,
   groupStations,
@@ -59,6 +61,7 @@ const hass: HomeAssistant = {
       longitude: 13.369,
     }),
     'sensor.other': point('sensor.other', '3'),
+    'zone.home': point('zone.home', 'zoning', { latitude: 52.52, longitude: 13.41 }),
   },
   entities: {
     'sensor.a': { entity_id: 'sensor.a', device_id: 'd1', platform: 'chargecloud' },
@@ -114,6 +117,24 @@ describe('formatDuration', () => {
     expect(formatDuration(125 * min, 'en')).toBe('2 hr 5 min');
     expect(formatDuration(120 * min, 'en')).toBe('2 hr');
     expect(formatDuration((26 * 60 + 10) * min, 'en')).toBe('1 day 2 hr');
+  });
+});
+
+describe('distance', () => {
+  it('measures the straight line between two positions', () => {
+    // 0.01° of longitude at 52.52° north.
+    expect(distanceKm({ latitude: 52.52, longitude: 13.4 }, { latitude: 52.52, longitude: 13.41 })).toBeCloseTo(
+      0.677,
+      2,
+    );
+  });
+
+  it('formats metres below 1 km, one decimal below 10 and miles for imperial units', () => {
+    expect(formatDistance(0.354, 'en')).toBe('350 m');
+    expect(formatDistance(0.001, 'en')).toBe('10 m');
+    expect(formatDistance(4.24, 'en')).toBe('4.2 km');
+    expect(formatDistance(12.4, 'en')).toBe('12 km');
+    expect(formatDistance(16.09, 'en', true)).toBe('10 mi');
   });
 });
 
@@ -359,6 +380,34 @@ describe('ChargeSpotCard', () => {
   it('stubs a new card with every chargecloud sensor', () => {
     expect(ChargeSpotCard.getStubConfig(hass)).toEqual({ entities: ['sensor.a', 'sensor.b'] });
     expect(ChargeSpotCard.getStubConfig()).toEqual({ entities: [] });
+  });
+
+  it('suggests itself in the picker with the whole site of a chargecloud sensor, as the stub builds it', () => {
+    const suggestion = ChargeSpotCard.getEntitySuggestion(hass, 'sensor.b');
+    expect(suggestion).toEqual({ config: { type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b'] } });
+    expect(suggestion?.config).toMatchObject(ChargeSpotCard.getStubConfig(hass, 'sensor.b'));
+    expect(ChargeSpotCard.getEntitySuggestion(hass, 'sensor.other')).toBeNull();
+    expect(ChargeSpotCard.getEntitySuggestion(hass, 'zone.home')).toBeNull();
+  });
+
+  it('shows the distance from the chosen entity and puts the nearest site first', async () => {
+    const config = { entities: ['sensor.a', 'sensor.c'], distance_from: 'zone.home' };
+    const names = (root: ShadowRoot) => [...root.querySelectorAll('.header .name')].map((n) => n.textContent);
+    // Alexanderplatz has no position, so it keeps its place unsorted and goes last when sorted.
+    expect(names(await render(config))).toEqual(['Alexanderplatz Berlin', 'Bahnhof']);
+    const root = await render({ ...config, sort_by_distance: true });
+    expect(names(root)).toEqual(['Bahnhof', 'Alexanderplatz Berlin']);
+    expect([...root.querySelectorAll('.distance')].map((d) => d.textContent)).toEqual(['2,8 km']);
+  });
+
+  it('hides sites without a free point, and says so when none is left', async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.c', 'sensor.missing'], only_free: true });
+    const text = root.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Alexanderplatz Berlin');
+    expect(text).not.toContain('Bahnhof');
+    expect(text).toContain('Entität nicht gefunden: sensor.missing');
+    const none = await render({ entities: ['sensor.c'], only_free: true });
+    expect(none.textContent).toContain('Gerade hat kein Standort einen freien Ladepunkt.');
   });
 
   it('registers itself in the card picker', () => {

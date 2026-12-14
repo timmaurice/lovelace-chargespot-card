@@ -55,6 +55,9 @@ const settingsSchema = (hass: HomeAssistant) => [
       },
     },
   },
+  { name: 'distance_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
+  { name: 'sort_by_distance', selector: { boolean: {} } },
+  { name: 'only_free', selector: { boolean: {} } },
 ];
 
 const pointsSchema = [
@@ -98,6 +101,9 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (!config.map_provider || config.map_provider === 'google') delete config.map_provider;
     if (!config.names || !Object.keys(config.names).length) delete config.names;
     if (!config.labels || !Object.keys(config.labels).length) delete config.labels;
+    if (!config.distance_from) delete config.distance_from;
+    if (!config.sort_by_distance) delete config.sort_by_distance;
+    if (!config.only_free) delete config.only_free;
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
   }

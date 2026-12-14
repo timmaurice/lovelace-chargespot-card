@@ -78,6 +78,20 @@
   text-decoration: none;
 }
 
+.distance {
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.header + .distance {
+  margin-inline-start: 28px;
+}
+
+.address + .distance::before {
+  content: ' · ';
+}
+
 .address:hover,
 .address:focus-visible {
   color: var(--primary-color);

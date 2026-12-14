@@ -12,7 +12,8 @@
     },
     "since": "for {duration}",
     "trend": "Average free points over the last {hours} h",
-    "trend_slot": "{from}–{to}: {free} of {total} free on average"
+    "trend_slot": "{from}–{to}: {free} of {total} free on average",
+    "none_free": "No site has a free charging point right now."
   },
   "editor": {
     "title": "Title",
@@ -30,6 +31,9 @@
     "trend": "Show free-count trend",
     "trend_hours": "Trend and history period (hours)",
     "single_points": "Single charging points",
-    "point_labels": "Name charging points"
+    "point_labels": "Name charging points",
+    "distance_from": "Show distance from (zone, person or vehicle)",
+    "sort_by_distance": "Nearest site first",
+    "only_free": "Only sites with a free point"
   }
 }

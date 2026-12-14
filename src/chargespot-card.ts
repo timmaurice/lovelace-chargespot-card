@@ -205,6 +205,62 @@ export function summarizeKinds(points: Station['points'], language: string) {
   return [...kinds.values()];
 }
 
+/** Latitude and longitude from an entity's attributes, as zones, persons and device trackers carry them. */
+export function positionOf(stateObj?: HassEntity): { latitude: number; longitude: number } | undefined {
+  const { latitude, longitude } = stateObj?.attributes ?? {};
+  return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : undefined;
+}
+
+/** Straight-line distance in km between two positions (haversine). */
+export function distanceKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** "350 m", "4.2 km", "12 km"; miles when Home Assistant uses imperial units. */
+export function formatDistance(km: number, language: string, imperial = false): string {
+  const fmt = (value: number, unit: string, digits: number) =>
+    new Intl.NumberFormat(language, {
+      style: 'unit',
+      unit,
+      unitDisplay: 'short',
+      maximumFractionDigits: digits,
+    }).format(value);
+  if (imperial) {
+    const miles = km / 1.609344;
+    return fmt(miles, 'mile', miles < 10 ? 1 : 0);
+  }
+  if (km < 1) return fmt(Math.max(10, Math.round(km * 100) * 10), 'meter', 0);
+  return fmt(km, 'kilometer', km < 10 ? 1 : 0);
+}
+
+export const freeCount = (station: Station) =>
+  station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
+
+/** The sites to show with their distance: full ones dropped and nearest first when the config asks for it. */
+export function arrangeStations(
+  stations: Station[],
+  origin: { latitude: number; longitude: number } | undefined,
+  { sort_by_distance, only_free }: Pick<ChargeSpotCardConfig, 'sort_by_distance' | 'only_free'>,
+): { station: Station; distance?: number }[] {
+  const shown = stations
+    // A missing entity forms a group without a state; it stays, so its warning is not hidden.
+    .filter((station) => !only_free || !station.points[0].stateObj || freeCount(station) > 0)
+    .map((station) => {
+      const { latitude, longitude } = station;
+      const there = latitude !== undefined && longitude !== undefined ? { latitude, longitude } : undefined;
+      return { station, distance: origin && there ? distanceKm(origin, there) : undefined };
+    });
+  if (sort_by_distance) shown.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
+  return shown;
+}
+
 /** A duration in its two largest units, e.g. "2 Std. 5 Min.", for the time a point has kept its status. */
 export function formatDuration(ms: number, language: string): string {
   const fmt = (value: number, unit: string) =>
@@ -282,6 +338,7 @@ declare global {
       description: string;
       documentationURL: string;
       preview?: boolean;
+      getEntitySuggestion?: (hass: HomeAssistant, entityId: string) => { config: Record<string, unknown> } | null;
     }[];
     loadCardHelpers(): Promise<LovelaceHelpers>;
   }
@@ -399,11 +456,21 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     return document.createElement(EDITOR_ELEMENT_NAME) as LovelaceCardEditor;
   }
 
-  public static getStubConfig(hass?: HomeAssistant): Record<string, unknown> {
+  /** All charging points the supported integrations know, or only those at the site of `around`. */
+  public static getStubConfig(hass?: HomeAssistant, around?: string): Record<string, unknown> {
     const entities = Object.values(hass?.entities ?? {})
       .filter((entry) => SUPPORTED_PLATFORMS.includes(entry.platform ?? '') && entry.entity_id.startsWith('sensor.'))
       .map((entry) => entry.entity_id);
-    return { entities };
+    if (!hass || !around) return { entities };
+    const site = groupStations(hass, entities).find((s) => s.points.some((p) => p.entityId === around));
+    return { entities: site ? site.points.map((p) => p.entityId) : [around] };
+  }
+
+  /** The picker suggests the card, with the point's whole site, for a charging point sensor of a supported integration. */
+  public static getEntitySuggestion(hass: HomeAssistant, entityId: string): { config: Record<string, unknown> } | null {
+    const entry = hass?.entities?.[entityId];
+    if (!SUPPORTED_PLATFORMS.includes(entry?.platform ?? '') || !entityId.startsWith('sensor.')) return null;
+    return { config: { type: `custom:${ELEMENT_NAME}`, ...ChargeSpotCard.getStubConfig(hass, entityId) } };
   }
 
   public getCardSize(): number {
@@ -482,10 +549,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     );
   }
 
-  private _renderStation(station: Station): TemplateResult {
+  private _renderStation(station: Station, distance?: number): TemplateResult {
     // A missing entity has no address, so it is its own group: show the warning without a header.
     if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
-    const free = station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
+    const free = freeCount(station);
     const total = station.points.length;
     const open = Boolean(this._config.collapsed) === this._toggled.has(station.key);
     return html`
@@ -509,6 +576,13 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
               >`
             : nothing
         }
+        ${
+          distance !== undefined
+            ? html`<span class="distance"
+                >${formatDistance(distance, this.hass.language, this.hass.config?.unit_system?.length === 'mi')}</span
+              >`
+            : nothing
+        }
         ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj)) : this._renderKinds(station)}
       </div>
     `;
@@ -517,13 +591,17 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   protected render(): TemplateResult {
     if (!this._config || !this.hass) return html``;
     const stations = groupStations(this.hass, this._config.entities, this._config.names);
+    const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
+    const shown = arrangeStations(stations, origin, this._config);
     return html`
       <ha-card .header=${this._config.title}>
         <div class="card-content">
           ${
-            stations.length
-              ? stations.map((s) => this._renderStation(s))
-              : html`<div class="warning">${localize(this.hass, 'card.no_entities')}</div>`
+            shown.length
+              ? shown.map(({ station, distance }) => this._renderStation(station, distance))
+              : html`<div class="warning">
+                  ${localize(this.hass, stations.length ? 'card.none_free' : 'card.no_entities')}
+                </div>`
           }
         </div>
       </ha-card>
@@ -549,6 +627,8 @@ if (typeof window !== 'undefined') {
       description: 'Shows the live availability of public EV charging stations.',
       documentationURL: 'https://github.com/timmaurice/lovelace-chargespot-card',
       preview: true,
+      getEntitySuggestion: (hass: HomeAssistant, entityId: string) =>
+        ChargeSpotCard.getEntitySuggestion(hass, entityId),
     });
   }
 }

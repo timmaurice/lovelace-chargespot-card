@@ -5,7 +5,7 @@ Stand: 2026-12-14
 ## Vor dem ersten Release
 
 - [x] Aktuelle Änderungen committen und pushen: Belegt-seit, aufklappbare Standorte, EVSE-ID, 24-h-Verlauf, `max_power` in kW, Standortnamen, Karten-Link.
-- [ ] README ergänzen: Optionen `collapsed`, `map_provider`, `names`, Verlauf, EVSE-ID, Screenshot der Karte.
+- [x] README ergänzen: Optionen `collapsed`, `map_provider`, `names`, Verlauf, EVSE-ID, Screenshot der Karte.
 - [x] Release-Notes `.github/release-notes/0.1.0.md` schreiben.
 - [ ] Release `0.1.0` taggen (Tim). Bis dahin schlägt der HACS-Validate-Workflow fehl.
 - [ ] Prüfen, dass CI (Build and Test, zizmor) auf GitHub grün läuft.
@@ -26,11 +26,11 @@ Stand: 2026-12-14
 ## Anzeige und Alltag
 
 - [x] „Keine Daten“ statt „Unbekannt“, wenn die Integration nicht antwortet (`unavailable`). Heute sieht das aus wie ein Status der Ladesäule.
-- [ ] Nächster freier Ladepunkt: Entfernung von `zone.home`, Fahrzeug oder `person.*` anzeigen, danach sortieren, Option „nur Standorte mit freien Punkten“.
+- [x] Nächster freier Ladepunkt: Entfernung von `zone.home`, Fahrzeug oder `person.*` anzeigen, danach sortieren, Option „nur Standorte mit freien Punkten“.
 - [ ] „Meist frei um …“: typische Belegung pro Stunde aus der Historie (standardmäßig 10 Tage, ENUM-Sensoren haben keine Langzeit-Statistik).
 - [ ] Kompakte Darstellung: eine Zeile pro Standort (Name, „3 von 8 frei“, Mini-Verlauf) oder eine Badge-Variante.
 - [ ] README: Automations-Beispiel „Benachrichtigen, wenn ein Ladepunkt frei wird“.
-- [ ] Vorschlag im Karten-Picker über `getEntitySuggestion`, wie bei der Tankerkönig-Karte.
+- [x] Vorschlag im Karten-Picker über `getEntitySuggestion`, wie bei der Tankerkönig-Karte.
 - [ ] Preise und Öffnungszeiten: Die chargecloud-API liefert `tariff_id` und `opening_times`, die Integration gibt sie aber nicht an Home Assistant weiter. Ginge nur über eine Änderung an der Integration.
 
 ## Später

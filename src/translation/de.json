@@ -12,7 +12,8 @@
     },
     "since": "seit {duration}",
     "trend": "Freie Ladepunkte im Schnitt, letzte {hours} Std.",
-    "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei"
+    "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei",
+    "none_free": "Gerade hat kein Standort einen freien Ladepunkt."
   },
   "editor": {
     "title": "Titel",
@@ -30,6 +31,9 @@
     "trend": "Verlauf der freien Punkte anzeigen",
     "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)",
     "single_points": "Einzelne Ladepunkte",
-    "point_labels": "Ladepunkte benennen"
+    "point_labels": "Ladepunkte benennen",
+    "distance_from": "Entfernung anzeigen von (Zone, Person oder Fahrzeug)",
+    "sort_by_distance": "Nächsten Standort zuerst",
+    "only_free": "Nur Standorte mit freiem Ladepunkt"
   }
 }

@@ -17,6 +17,7 @@ export interface HomeAssistant {
   entities: { [entity_id: string]: HassEntityRegistryDisplayEntry };
   devices: { [deviceId: string]: HassDevice };
   language: string;
+  config?: { unit_system?: { length?: string } };
   callWS<T>(message: { type: string; [key: string]: unknown }): Promise<T>;
 }
 
@@ -68,6 +69,12 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   trend?: boolean;
   /** How far back the trend and the history reach, in hours (default 24). */
   trend_hours?: number;
+  /** Entity with a position (zone, person, device tracker) to show each site's distance from. */
+  distance_from?: string;
+  /** Nearest site first; needs `distance_from`. Sites without a position go last. */
+  sort_by_distance?: boolean;
+  /** Hide sites without a free point. */
+  only_free?: boolean;
 }
 
 /** The recorder's minimal history: state and last-updated time in epoch seconds. */

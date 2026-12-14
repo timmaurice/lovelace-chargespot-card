@@ -19,6 +19,7 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 - Says "No data" when the integration has no answer, instead of guessing a status.
 - Small bar chart per site with the average free points over the last 24 hours, or any period up to 7 days. Bars turn yellow when a third or less was free and red when none was; hover a bar for its time and value.
 - Sites fold and unfold with a tap; folded sites show one line per plug type and power.
+- Shows how far each site is from your home zone, a person or your car, puts the nearest first and can hide sites without a free point, so the nearest free charging point is on top.
 - Addresses open Google Maps, Apple Maps or Waze.
 - Visual editor: tick whole sites, drag them into order, and give sites and single points your own names.
 
@@ -88,6 +89,9 @@ entities:
 collapsed: true
 trend_hours: 48
 map_provider: apple
+distance_from: person.alex
+sort_by_distance: true
+only_free: true
 names:
   'Alexanderplatz 1, 10178 Berlin': Office
 labels:
@@ -95,16 +99,19 @@ labels:
   sensor.alexanderplatz_2: Right
 ```
 
-| Option         | Type    | Default  | Description                                                                                                                       |
-| -------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `entities`     | list    | required | The charging point sensors. Sites appear in the order of their first point; the points of a site are sorted by EVSE ID.           |
-| `title`        | string  |          | Card title.                                                                                                                       |
-| `collapsed`    | boolean | `false`  | Start every site folded to its header and a summary per plug type.                                                                |
-| `trend`        | boolean | `true`   | Show the bar chart of free points in the site header.                                                                             |
-| `trend_hours`  | number  | `24`     | Period of the bar chart and of the history read for the occupied-since times, 1 to 168 hours.                                     |
-| `map_provider` | string  | `google` | Maps app the address opens: `google`, `apple` or `waze`.                                                                          |
-| `names`        | map     |          | Own site names, keyed by the site's address as the card shows it (the editor writes them this way) or by the site's current name. |
-| `labels`       | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                 |
+| Option             | Type    | Default  | Description                                                                                                                                                                                 |
+| ------------------ | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entities`         | list    | required | The charging point sensors. Sites appear in the order of their first point; the points of a site are sorted by EVSE ID.                                                                     |
+| `title`            | string  |          | Card title.                                                                                                                                                                                 |
+| `collapsed`        | boolean | `false`  | Start every site folded to its header and a summary per plug type.                                                                                                                          |
+| `trend`            | boolean | `true`   | Show the bar chart of free points in the site header.                                                                                                                                       |
+| `trend_hours`      | number  | `24`     | Period of the bar chart and of the history read for the occupied-since times, 1 to 168 hours.                                                                                               |
+| `map_provider`     | string  | `google` | Maps app the address opens: `google`, `apple` or `waze`.                                                                                                                                    |
+| `distance_from`    | string  |          | Entity to measure each site's distance from: a zone (`zone.home`), a person or a device tracker such as your car. Straight-line distance, in miles when Home Assistant uses imperial units. |
+| `sort_by_distance` | boolean | `false`  | Nearest site first. Needs `distance_from`; sites without a position go last.                                                                                                                |
+| `only_free`        | boolean | `false`  | Hide sites without a free point.                                                                                                                                                            |
+| `names`            | map     |          | Own site names, keyed by the site's address as the card shows it (the editor writes them this way) or by the site's current name.                                                           |
+| `labels`           | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                                                                           |
 
 The bar chart and the occupied-since times read the recorder history, which is on by default. Without it the card still works, without the chart, and the times start again after a restart.
 
