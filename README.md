@@ -1,8 +1,26 @@
 # ChargeSpot Card
 
-A Lovelace card that shows the live availability of public EV charging stations in Home Assistant.
+[![Marketplace / HACS](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Custom-41BDF5.svg?style=flat-square)](https://hacs.xyz/docs/faq/custom_repositories/)
+![GitHub release (latest by date)](https://img.shields.io/github/v/release/timmaurice/lovelace-chargespot-card?style=flat-square)
+[![GH-downloads](https://img.shields.io/github/downloads/timmaurice/lovelace-chargespot-card/total?style=flat-square)](https://github.com/timmaurice/lovelace-chargespot-card/releases)
+[![GH-last-commit](https://img.shields.io/github/last-commit/timmaurice/lovelace-chargespot-card.svg?style=flat-square)](https://github.com/timmaurice/lovelace-chargespot-card/commits/main)
+[![GH-code-size](https://img.shields.io/github/languages/code-size/timmaurice/lovelace-chargespot-card.svg?style=flat-square)](https://github.com/timmaurice/lovelace-chargespot-card)
+![GitHub](https://img.shields.io/github/license/timmaurice/lovelace-chargespot-card?style=flat-square)
 
-Charging points are grouped by the site they stand at. Each site shows how many points are free, and each point shows its plugs, its maximum power and its status. Tapping a point opens its more-info dialog.
+A custom Lovelace card for Home Assistant that shows the live availability of public EV charging points, grouped by site, so you see at a glance where you can plug in.
+
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="Card Screenshot" width="420" />
+
+## Features
+
+- Groups charging points by the site they stand at, with a "6 of 10 free" count per site.
+- Shows each point's plug type, power in kW, AC or DC, and its EVSE ID with the point's number on site in bold.
+- Shows for how long a point has been occupied or out of order. The time comes from the recorder history, so it survives a restart of Home Assistant.
+- Says "No data" when the integration has no answer, instead of guessing a status.
+- Small bar chart per site with the average free points over the last 24 hours, or any period up to 7 days. Bars turn yellow when a third or less was free and red when none was; hover a bar for its time and value.
+- Sites fold and unfold with a tap; folded sites show one line per plug type and power.
+- Addresses open Google Maps, Apple Maps or Waze.
+- Visual editor: tick whole sites, drag them into order, and give sites and single points your own names.
 
 ## Supported integrations
 
@@ -10,44 +28,146 @@ Charging points are grouped by the site they stand at. Each site shows how many 
 | ---------------------------------------------------------------------------------------- | --------- |
 | [chargecloud](https://github.com/functionpointer/home-assistant-chargecloud-integration) | Supported |
 
-Other providers can follow: the card reads an OCPI-style status (`AVAILABLE`, `CHARGING`, `OUTOFORDER`, …) and an optional `connectors` attribute.
+The chargecloud integration creates one sensor per charging point (EVSE ID). Add one entry per point; the card groups the points of a site by their address. Other providers can follow: the card reads an OCPI status (`AVAILABLE`, `CHARGING`, `OUTOFORDER`, …) and a `connectors` attribute.
+
+## Localization
+
+The card and its editor are available in the following languages:
+
+- English
+- German
+
+<details>
+<summary>Contributing Translations</summary>
+
+If you would like to contribute a new translation:
+
+1.  Fork the repository on GitHub.
+2.  In the `src/translation` directory, copy `en.json` and rename it to your language code (e.g., `fr.json` for French).
+3.  Translate all the values in the new file.
+4.  Submit a pull request with your changes.
+
+</details>
+
+<!-- ha-marketplace:exclude-start -->
 
 ## Installation
 
-### Home Assistant Marketplace
+### Marketplace or HACS (Recommended)
 
-1. Open the Home Assistant Marketplace and search for **ChargeSpot Card**.
-2. Install it and reload the browser.
+Until the card is in the default catalog, add this repository as a custom repository (type **Dashboard**). From Home Assistant 2026.11, find it under **Settings** → **Marketplace**; on earlier versions, in the [Home Assistant Community Store (HACS)](https://hacs.xyz/). The button opens it in whichever of the two your Home Assistant has:
 
-### Manual
+<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=timmaurice&repository=lovelace-chargespot-card&category=plugin" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in the Marketplace or HACS of your Home Assistant instance." /></a>
 
-1. Download `chargespot-card.js` from the [latest release](https://github.com/timmaurice/lovelace-chargespot-card/releases).
-2. Copy it to `config/www/`.
-3. Add `/local/chargespot-card.js` as a JavaScript module under **Settings → Dashboards → Resources**.
+<details>
+<summary>Manual Installation</summary>
+
+1.  Download the `chargespot-card.js` file from the [latest release](https://github.com/timmaurice/lovelace-chargespot-card/releases).
+2.  Place it in your `config/www` directory.
+3.  Add the resource reference to your Lovelace configuration under `Settings` -> `Dashboards` -> `...` -> `Resources`.
+    - URL: `/local/chargespot-card.js`
+    - Resource Type: `JavaScript Module`
+
+You can now add the card to your dashboard.
+
+</details>
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
-The card has a visual editor. In YAML:
+Everything can be set in the visual editor. In YAML:
 
 ```yaml
 type: custom:chargespot-card
-title: Charging stations
+title: Charging near the office
 entities:
   - sensor.alexanderplatz
   - sensor.alexanderplatz_2
+  - sensor.europaplatz
+collapsed: true
+trend_hours: 48
+map_provider: apple
+names:
+  'Alexanderplatz 1, 10178 Berlin': Office
+labels:
+  sensor.alexanderplatz: Left
+  sensor.alexanderplatz_2: Right
 ```
 
-| Option     | Type   | Required | Description                         |
-| ---------- | ------ | -------- | ----------------------------------- |
-| `entities` | list   | yes      | The charging point sensors to show. |
-| `title`    | string | no       | Card title.                         |
+| Option         | Type    | Default  | Description                                                                                                                       |
+| -------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `entities`     | list    | required | The charging point sensors. Sites appear in the order of their first point; the points of a site are sorted by EVSE ID.           |
+| `title`        | string  |          | Card title.                                                                                                                       |
+| `collapsed`    | boolean | `false`  | Start every site folded to its header and a summary per plug type.                                                                |
+| `trend`        | boolean | `true`   | Show the bar chart of free points in the site header.                                                                             |
+| `trend_hours`  | number  | `24`     | Period of the bar chart and of the history read for the occupied-since times, 1 to 168 hours.                                     |
+| `map_provider` | string  | `google` | Maps app the address opens: `google`, `apple` or `waze`.                                                                          |
+| `names`        | map     |          | Own site names, keyed by the site's address as the card shows it (the editor writes them this way) or by the site's current name. |
+| `labels`       | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                 |
+
+The bar chart and the occupied-since times read the recorder history, which is on by default. Without it the card still works, without the chart, and the times start again after a restart.
+
+<!-- ha-marketplace:exclude-start -->
 
 ## Development
 
+<details>
+<summary>To contribute to the development, you'll need to set up a build environment.</summary>
+
+1.  **Clone the repository:**
+
+    ```bash
+    git clone https://github.com/timmaurice/lovelace-chargespot-card.git
+    cd lovelace-chargespot-card
+    ```
+
+2.  **Install dependencies:**
+
+    ```bash
+    npm install
+    ```
+
+3.  **Build the card:**
+
+    ```bash
+    npm run build
+    ```
+
+A pre-commit hook (Husky) checks formatting and lint; `npm test` runs the unit tests.
+
+### Local Testing with Docker
+
+To test your compiled card locally without modifying your production Home Assistant setup:
+
+1. Build the card with `npm run build` or keep it auto-compiling using `npm run watch`.
+2. Run `npm run docker:start` to spin up a local Home Assistant container.
+3. Access Home Assistant at [http://localhost:8144](http://localhost:8144) and complete the onboarding process.
+4. Navigate to **Settings** -> **Dashboards** -> **⋮** (top right) -> **Resources**.
+5. Add the url `/local/chargespot-card/chargespot-card.js` with the Resource Type `JavaScript Module`.
+6. Install the chargecloud integration and add a few EVSE IDs so you have charging points to test with.
+7. Add the custom card in your local dashboard to verify your changes!
+
+When you're done, you can clean up the environment by running `npm run docker:stop`. Note that your configuration will persist in the `test/ha-config` folder.
+
+### End-to-end tests
+
+The Playwright suite runs from a fresh clone with one command (Docker and Node required):
+
 ```bash
-npm install
-npm test
-npm run build
+npm ci && npx playwright install chromium && npm run test:e2e
 ```
 
-`npm run docker:start` starts a Home Assistant test instance on port 8144 with `dist/` mounted at `/local/chargespot-card/`.
+It uses its own Home Assistant (`docker-compose.e2e.yml`, port 8145), so the manual test instance stays as it is. Global setup builds the card, onboards Home Assistant through the API (user `admin` / `password`), registers the bundle as a Lovelace resource and adds a small stand-in chargecloud integration (`test/e2e/ha-fixture`) with five charging points in Berlin, so no network access is needed. CI runs the same thing in `.github/workflows/e2e.yml`.
+
+</details>
+
+<!-- ha-marketplace:exclude-end -->
+
+---
+
+For further assistance or to [report issues](https://github.com/timmaurice/lovelace-chargespot-card/issues), please visit the [GitHub repository](https://github.com/timmaurice/lovelace-chargespot-card).
+
+## ☕ Support My Work
+
+[<img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="30" />](https://www.buymeacoffee.com/timmaurice)
