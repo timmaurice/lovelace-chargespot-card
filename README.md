@@ -20,6 +20,7 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 - Small bar chart per site with the average free points over the last 24 hours, or any period up to 7 days. Bars turn yellow when a third or less was free and red when none was; hover a bar for its time and value.
 - Sites fold and unfold with a tap; folded sites show one line per plug type and power.
 - Shows how far each site is from your home zone, a person or your car, puts the nearest first and can hide sites without a free point, so the nearest free charging point is on top.
+- Points that change status while you look flash briefly in their new colour (off with reduced motion).
 - Addresses open Google Maps, Apple Maps or Waze.
 - Visual editor: tick whole sites, drag them into order, and give sites and single points your own names.
 
@@ -110,7 +111,7 @@ labels:
 | `distance_from`    | string  |          | Entity to measure each site's distance from: a zone (`zone.home`), a person or a device tracker such as your car. Straight-line distance, in miles when Home Assistant uses imperial units. |
 | `sort_by_distance` | boolean | `false`  | Nearest site first. Needs `distance_from`; sites without a position go last.                                                                                                                |
 | `only_free`        | boolean | `false`  | Hide sites without a free point.                                                                                                                                                            |
-| `names`            | map     |          | Own site names, keyed by the site's address as the card shows it (the editor writes them this way) or by the site's current name.                                                           |
+| `names`            | map     |          | Own site names, keyed by the site's address as the card shows it under the site name.                                                                                                       |
 | `labels`           | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                                                                           |
 
 The bar chart and the occupied-since times read the recorder history, which is on by default. Without it the card still works, without the chart, and the times start again after a restart.

@@ -132,6 +132,7 @@ describe('distance', () => {
   it('formats metres below 1 km, one decimal below 10 and miles for imperial units', () => {
     expect(formatDistance(0.354, 'en')).toBe('350 m');
     expect(formatDistance(0.001, 'en')).toBe('10 m');
+    expect(formatDistance(0.996, 'en')).toBe('1 km');
     expect(formatDistance(4.24, 'en')).toBe('4.2 km');
     expect(formatDistance(12.4, 'en')).toBe('12 km');
     expect(formatDistance(16.09, 'en', true)).toBe('10 mi');
@@ -157,10 +158,10 @@ describe('site names and map links', () => {
     expect(cleanSiteName('[X]')).toBe('[X]');
   });
 
-  it('takes a configured name by raw or tidied name, but leaves a name set in Home Assistant alone', () => {
+  it('takes an own name by the site address only, else the device name set in Home Assistant', () => {
     expect(groupStations(hass, ['sensor.c'])[0].name).toBe('Bahnhof');
-    expect(groupStations(hass, ['sensor.c'], { '[LIS-K] Bahnhof': 'Berlin Hbf' })[0].name).toBe('Berlin Hbf');
-    expect(groupStations(hass, ['sensor.c'], { Bahnhof: 'Berlin Hbf' })[0].name).toBe('Berlin Hbf');
+    expect(groupStations(hass, ['sensor.c'], { 'Europaplatz 1, Berlin': 'Berlin Hbf' })[0].name).toBe('Berlin Hbf');
+    expect(groupStations(hass, ['sensor.c'], { Bahnhof: 'Berlin Hbf' })[0].name).toBe('Bahnhof');
     expect(groupStations(hass, ['sensor.a'])[0].name).toBe('Alexanderplatz Berlin');
   });
 
@@ -428,6 +429,35 @@ describe('ChargeSpotCard', () => {
     expect(text).toContain('Entität nicht gefunden: sensor.missing');
     const none = await render({ entities: ['sensor.c'], only_free: true });
     expect(none.textContent).toContain('Gerade hat kein Standort einen freien Ladepunkt.');
+  });
+
+  it('sizes itself for masonry by sites and the points it shows', () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b', 'sensor.c'] });
+    expect(card.getCardSize()).toBe(4);
+    card.hass = hass;
+    // Title, Alexanderplatz header and two points, Europaplatz header and one point.
+    expect(card.getCardSize()).toBe(6);
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b', 'sensor.c'], collapsed: true });
+    expect(card.getCardSize()).toBe(5);
+  });
+
+  it('keeps the newest history when an older answer comes back last', async () => {
+    const answers: ((h: object) => void)[] = [];
+    const slow = { ...hass, callWS: <T>() => new Promise<T>((r) => answers.push(r as (h: object) => void)) };
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a'] });
+    card.hass = slow;
+    document.body.append(card);
+    await card.updateComplete;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b'] });
+    await card.updateComplete;
+    expect(answers).toHaveLength(2);
+    answers[1]({ 'sensor.b': [] });
+    answers[0]({ 'sensor.a': [] });
+    await new Promise((r) => setTimeout(r));
+    expect(Object.keys((card as unknown as { _history: object })._history)).toEqual(['sensor.b']);
+    card.remove();
   });
 
   it('registers itself in the card picker', () => {

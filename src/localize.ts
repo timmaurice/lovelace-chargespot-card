@@ -27,8 +27,7 @@ function _getTranslation(language: string, keys: string[]): string | undefined {
 
 export function localize(hass: HomeAssistant, key: string, placeholders: Record<string, string | number> = {}): string {
   const lang = hass.language || 'en';
-  const translationKey = key.replace('component.chargespot-card.', '');
-  const keyParts = translationKey.split('.');
+  const keyParts = key.split('.');
 
   const translation =
     _getTranslation(lang, keyParts) ?? _getTranslation(lang.split('-')[0], keyParts) ?? _getTranslation('en', keyParts);

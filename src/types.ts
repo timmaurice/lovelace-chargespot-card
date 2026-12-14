@@ -60,7 +60,7 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   entities: string[];
   /** Sites start folded to their header; a tap on the header unfolds them. */
   collapsed?: boolean;
-  /** Site names to show instead of the provider's, keyed by the site's address (as the editor writes them), or by its name. */
+  /** Site names to show instead of the provider's, keyed by the site's address as the card shows it. */
   names?: Record<string, string>;
   /** Own names for single points, keyed by entity id, e.g. "Left"; the plugs move to the second line. */
   labels?: Record<string, string>;

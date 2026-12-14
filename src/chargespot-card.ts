@@ -123,9 +123,8 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
       const raw = device?.name || attrs.friendly_name || entityId;
       // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
       const shown = device?.name_by_user || cleanSiteName(raw);
-      // The editor keys names by site (its address, unique even when two sites share a name);
-      // YAML written by hand may use the name shown or the provider's raw name.
-      const name = names[key] ?? names[shown] ?? names[raw] ?? shown;
+      // Own names are keyed by the site's address, which stays unique when two sites share a name.
+      const name = names[key] ?? shown;
       const position = (v: unknown) => (typeof v === 'number' ? v : undefined);
       stations.set(key, {
         key,
@@ -236,7 +235,9 @@ export function formatDistance(km: number, language: string, imperial = false): 
     const miles = km / 1.609344;
     return fmt(miles, 'mile', miles < 10 ? 1 : 0);
   }
-  if (km < 1) return fmt(Math.max(10, Math.round(km * 100) * 10), 'meter', 0);
+  // Round first: 0.996 km is 1,000 m, which reads better as 1 km.
+  const metres = Math.max(10, Math.round(km * 100) * 10);
+  if (metres < 1000) return fmt(metres, 'meter', 0);
   return fmt(km, 'kilometer', km < 10 ? 1 : 0);
 }
 
@@ -354,6 +355,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   @state() private _toggled = new Set<string>();
   @state() private _history: HistoryStates = {};
   private _historyAt = 0;
+  private _fetches = 0;
   // Last seen value per point (status) and site (free count), and when it changed, to animate live changes.
   private _seen = new Map<string, { value: string; at: number }>();
   private _ticker?: number;
@@ -390,16 +392,19 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   private async _fetchHistory(): Promise<void> {
     this._historyAt = Date.now();
+    const fetch = ++this._fetches;
     const entityIds = this._config.entities.filter((id) => this.hass.states[id]);
     if (!entityIds.length) return;
     try {
-      this._history = await this.hass.callWS<HistoryStates>({
+      const history = await this.hass.callWS<HistoryStates>({
         type: 'history/history_during_period',
         start_time: new Date(Date.now() - this._periodMs).toISOString(),
         entity_ids: entityIds,
         minimal_response: true,
         no_attributes: true,
       });
+      // A newer fetch (after a config change) may have started meanwhile; its answer wins.
+      if (fetch === this._fetches) this._history = history;
     } catch {
       // No recorder, or a user without history access: the card works without the trend.
     }
@@ -478,8 +483,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     return { config: { type: `custom:${ELEMENT_NAME}`, ...ChargeSpotCard.getStubConfig(hass, entityId) } };
   }
 
+  /** Masonry rows: one for the title, per site its header plus a point each, or two when it starts folded. */
   public getCardSize(): number {
-    return (this._config?.entities.length ?? 0) + 1;
+    if (!this.hass || !this._config) return (this._config?.entities.length ?? 0) + 1;
+    const stations = groupStations(this.hass, this._config.entities);
+    return stations.reduce((rows, s) => rows + (this._config.collapsed ? 2 : 1 + s.points.length), 1);
   }
 
   public getGridOptions(): LovelaceGridOptions {
