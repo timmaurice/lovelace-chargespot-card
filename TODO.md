@@ -6,7 +6,7 @@ Stand: 2026-12-14
 
 - [x] Aktuelle Änderungen committen und pushen: Belegt-seit, aufklappbare Standorte, EVSE-ID, 24-h-Verlauf, `max_power` in kW, Standortnamen, Karten-Link.
 - [ ] README ergänzen: Optionen `collapsed`, `map_provider`, `names`, Verlauf, EVSE-ID, Screenshot der Karte.
-- [ ] Release-Notes `.github/release-notes/0.1.0.md` schreiben.
+- [x] Release-Notes `.github/release-notes/0.1.0.md` schreiben.
 - [ ] Release `0.1.0` taggen (Tim). Bis dahin schlägt der HACS-Validate-Workflow fehl.
 - [ ] Prüfen, dass CI (Build and Test, zizmor) auf GitHub grün läuft.
 

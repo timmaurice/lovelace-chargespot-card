@@ -1,0 +1,4 @@
+{
+  "cSpell.words": ["CHAdeMO", "chargecloud", "ChargeSpot", "EVSE", "HACS", "hacsfiles", "hass", "OCPI", "OUTOFORDER"],
+  "cSpell.ignorePaths": [".github/**", "node_modules/**", "dist/**"]
+}
