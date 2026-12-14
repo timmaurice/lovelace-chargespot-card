@@ -1,0 +1,7 @@
+{
+  "name": "ChargeSpot Card",
+  "content_in_root": false,
+  "render_readme": true,
+  "filename": "chargespot-card.js",
+  "homeassistant": "2026.6.0"
+}

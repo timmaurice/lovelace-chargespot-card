@@ -1,0 +1,52 @@
+{
+  "name": "chargespot-card",
+  "version": "0.1.0",
+  "description": "A Lovelace card that shows the live availability of public EV charging stations.",
+  "homepage": "https://github.com/timmaurice/lovelace-chargespot-card#readme",
+  "bugs": {
+    "url": "https://github.com/timmaurice/lovelace-chargespot-card/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/timmaurice/lovelace-chargespot-card.git"
+  },
+  "license": "MIT",
+  "author": "Tim Maurice Bayer",
+  "type": "module",
+  "main": "dist/chargespot-card.js",
+  "scripts": {
+    "build": "rollup -c",
+    "check-format": "prettier --check .",
+    "format": "prettier . --write",
+    "lint": "eslint .",
+    "test": "NODE_ENV=production vitest run --reporter=verbose",
+    "watch": "rollup -c -w",
+    "docker:start": "docker compose up -d",
+    "docker:stop": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@rollup/plugin-json": "^6.2.0",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rollup/plugin-terser": "^1.1.0",
+    "@rollup/plugin-typescript": "^12.4.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-lit": "^2.4.0",
+    "eslint-plugin-wc": "^3.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
+    "lit": "^3.3.3",
+    "prettier": "^3.10.3",
+    "rollup": "^4.71.0",
+    "rollup-plugin-lit-css": "^6.0.3",
+    "sass": "^1.109.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "tslib": "^2.9.1"
+  }
+}

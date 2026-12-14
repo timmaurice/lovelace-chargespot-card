@@ -1,0 +1,27 @@
+{
+  "card": {
+    "free": "{free} of {total} free",
+    "entity_not_found": "Entity not found: {entity}",
+    "no_entities": "Add a charging point in the card editor.",
+    "status": {
+      "available": "Available",
+      "occupied": "Occupied",
+      "out_of_order": "Out of order",
+      "unknown": "Unknown"
+    },
+    "since": "for {duration}",
+    "trend": "Free points over the last 24 hours"
+  },
+  "editor": {
+    "title": "Title",
+    "entities": "Charging points",
+    "collapsed": "Start sites collapsed",
+    "map_provider": "Maps app for addresses",
+    "names": "Site names (original name: new name)",
+    "map_providers": {
+      "google": "Google Maps",
+      "apple": "Apple Maps",
+      "waze": "Waze"
+    }
+  }
+}

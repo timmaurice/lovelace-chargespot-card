@@ -1,0 +1,27 @@
+{
+  "card": {
+    "free": "{free} von {total} frei",
+    "entity_not_found": "Entität nicht gefunden: {entity}",
+    "no_entities": "Füge im Karten-Editor einen Ladepunkt hinzu.",
+    "status": {
+      "available": "Frei",
+      "occupied": "Belegt",
+      "out_of_order": "Außer Betrieb",
+      "unknown": "Unbekannt"
+    },
+    "since": "seit {duration}",
+    "trend": "Freie Ladepunkte in den letzten 24 Stunden"
+  },
+  "editor": {
+    "title": "Titel",
+    "entities": "Ladepunkte",
+    "collapsed": "Standorte zugeklappt starten",
+    "map_provider": "Karten-App für Adressen",
+    "names": "Standortnamen (Originalname: neuer Name)",
+    "map_providers": {
+      "google": "Google Maps",
+      "apple": "Apple Maps",
+      "waze": "Waze"
+    }
+  }
+}

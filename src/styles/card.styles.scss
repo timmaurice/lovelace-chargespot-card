@@ -1,0 +1,145 @@
+:host {
+  --cs-available: var(--success-color, #43a047);
+  --cs-occupied: var(--warning-color, #ffa600);
+  --cs-out_of_order: var(--error-color, #db4437);
+  --cs-unknown: var(--disabled-color, #bdbdbd);
+}
+
+.card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.header {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.header:focus-visible {
+  outline: 2px solid var(--primary-color);
+  border-radius: 4px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.chevron {
+  color: var(--secondary-text-color);
+  transition: transform 0.2s;
+}
+
+.chevron.open {
+  transform: rotate(180deg);
+}
+
+.trend {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 2px 0 6px;
+}
+
+.trend .line {
+  fill: none;
+  stroke: var(--cs-available);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend .area {
+  fill: color-mix(in srgb, var(--cs-available) 15%, transparent);
+}
+
+.evse-id {
+  color: var(--secondary-text-color);
+  font-size: 0.8em;
+  font-family: var(--code-font-family, monospace);
+  overflow-wrap: anywhere;
+}
+
+.address {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+  text-decoration: none;
+}
+
+.address:hover,
+.address:focus-visible {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+.point {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.point:focus-visible {
+  outline: 2px solid var(--primary-color);
+  border-radius: 4px;
+}
+
+.info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.power {
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.since {
+  color: var(--secondary-text-color);
+  font-size: 0.8em;
+}
+
+.status,
+.summary {
+  white-space: nowrap;
+  font-size: 0.85em;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+@each $status in available, occupied, out_of_order, unknown {
+  .plug.#{$status} {
+    color: var(--cs-#{$status});
+  }
+  .status.#{$status},
+  .summary.#{$status} {
+    color: var(--cs-#{$status});
+    background: color-mix(in srgb, var(--cs-#{$status}) 15%, transparent);
+  }
+}
+
+.warning {
+  color: var(--warning-color);
+}
