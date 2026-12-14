@@ -20,6 +20,7 @@ Stand: 2026-12-14
 ## Verlauf und Belegt-seit
 
 - [x] Belegt-seit nach einem Home-Assistant-Neustart: `last_changed` zählt ab dem Neustart. Der echte Wechselzeitpunkt ließe sich aus der schon geladenen Historie ablesen.
+- [ ] Können wir die History mit mehr details anzeigen in einer lightbox bei klick auf sie.
 - [x] Verlauf mit echten 24-h-Daten im Docker anschauen. Er erscheint erst ab einer Stunde Historie.
 - [x] Entscheiden, ob Verlauf und Zeitraum (24 h) einstellbar sein sollen.
 
