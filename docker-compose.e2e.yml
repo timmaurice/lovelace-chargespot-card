@@ -1,0 +1,19 @@
+# Home Assistant for the Playwright suite (npm run test:e2e). Its own container, port and config,
+# with a stand-in chargecloud integration, so it never touches the manual test instance on 8144.
+# Its own project name: without it this file shares docker-compose.yml's project, and `up` replaces
+# the manual test container instead of starting a second one.
+name: chargespot-card-e2e
+
+services:
+  homeassistant:
+    container_name: ha-chargespot-card-e2e
+    image: homeassistant/home-assistant:2026.12.0
+    volumes:
+      - ./test/e2e/ha-config:/config
+      - ./test/e2e/ha-fixture/custom_components/chargecloud:/config/custom_components/chargecloud:ro
+      - ./dist:/config/www/chargespot-card:ro
+    environment:
+      - TZ=Europe/Berlin
+    restart: unless-stopped
+    ports:
+      - '8145:8123'

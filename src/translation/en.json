@@ -7,10 +7,12 @@
       "available": "Available",
       "occupied": "Occupied",
       "out_of_order": "Out of order",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "no_data": "No data"
     },
     "since": "for {duration}",
-    "trend": "Free points over the last 24 hours"
+    "trend": "Average free points over the last {hours} h",
+    "trend_slot": "{from}–{to}: {free} of {total} free on average"
   },
   "editor": {
     "title": "Title",
@@ -22,6 +24,11 @@
       "google": "Google Maps",
       "apple": "Apple Maps",
       "waze": "Waze"
-    }
+    },
+    "sites": "Sites",
+    "points": "{count} charging points",
+    "point": "{count} charging point",
+    "trend": "Show free-count trend",
+    "trend_hours": "Trend and history period (hours)"
   }
 }

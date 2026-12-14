@@ -7,10 +7,12 @@
       "available": "Frei",
       "occupied": "Belegt",
       "out_of_order": "Außer Betrieb",
-      "unknown": "Unbekannt"
+      "unknown": "Unbekannt",
+      "no_data": "Keine Daten"
     },
     "since": "seit {duration}",
-    "trend": "Freie Ladepunkte in den letzten 24 Stunden"
+    "trend": "Freie Ladepunkte im Schnitt, letzte {hours} Std.",
+    "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei"
   },
   "editor": {
     "title": "Titel",
@@ -22,6 +24,11 @@
       "google": "Google Maps",
       "apple": "Apple Maps",
       "waze": "Waze"
-    }
+    },
+    "sites": "Standorte",
+    "points": "{count} Ladepunkte",
+    "point": "{count} Ladepunkt",
+    "trend": "Verlauf der freien Punkte anzeigen",
+    "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)"
   }
 }

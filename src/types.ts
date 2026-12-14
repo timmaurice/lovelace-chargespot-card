@@ -62,6 +62,10 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   /** Site names to show instead of the provider's, keyed by the provider's name (raw or as the card shows it). */
   names?: Record<string, string>;
   map_provider?: 'google' | 'apple' | 'waze';
+  /** false hides the free-count trend; the history is still read for the occupied-since times. */
+  trend?: boolean;
+  /** How far back the trend and the history reach, in hours (default 24). */
+  trend_hours?: number;
 }
 
 /** The recorder's minimal history: state and last-updated time in epoch seconds. */

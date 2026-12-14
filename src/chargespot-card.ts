@@ -1,4 +1,4 @@
-import { LitElement, TemplateResult, html, css, nothing, unsafeCSS } from 'lit';
+import { LitElement, TemplateResult, html, svg, css, nothing, unsafeCSS } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import {
   ChargeSpotCardConfig,
@@ -25,7 +25,7 @@ const EDITOR_ELEMENT_NAME = `${ELEMENT_NAME}-editor`;
 /** Integrations whose charging point sensors the card knows. */
 export const SUPPORTED_PLATFORMS: readonly string[] = ['chargecloud'];
 
-export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown';
+export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown' | 'no_data';
 
 // OCPI/OICP status names, which chargecloud and most public charging backends share.
 const STATUS_MAP: Record<string, Availability> = {
@@ -38,7 +38,8 @@ const STATUS_MAP: Record<string, Availability> = {
   INOPERATIVE: 'out_of_order',
 };
 
-const TREND_MS = 24 * 3_600_000;
+const DEFAULT_TREND_HOURS = 24;
+const TREND_SLOTS = 24;
 const TREND_REFRESH_MS = 5 * 60_000;
 
 const PLUGS: Record<string, { label: string; icon: string }> = {
@@ -50,7 +51,27 @@ const PLUGS: Record<string, { label: string; icon: string }> = {
 };
 
 export function availability(state: string | undefined): Availability {
-  return STATUS_MAP[(state ?? '').toUpperCase()] ?? 'unknown';
+  // Home Assistant's own states, not the provider's: the integration has no answer to show.
+  if (state === undefined || state === 'unavailable' || state === 'unknown') return 'no_data';
+  return STATUS_MAP[state.toUpperCase()] ?? 'unknown';
+}
+
+/**
+ * When a point took on its current availability, in ms, read from the recorder history (oldest first).
+ * Unlike `last_changed` this survives a Home Assistant restart, which only adds rows with the same state or a
+ * no-data gap. `atLeast` means the state is older than the history reaches.
+ */
+export function changedSince(
+  entries: { s: string; lu: number }[] | undefined,
+  current: Availability,
+): { since: number; atLeast: boolean } | undefined {
+  let since: number | undefined;
+  for (let i = (entries?.length ?? 0) - 1; i >= 0; i--) {
+    const status = availability(entries![i].s);
+    if (status === current) since = entries![i].lu * 1000;
+    else if (status !== 'no_data') return since === undefined ? undefined : { since, atLeast: false };
+  }
+  return since === undefined ? undefined : { since, atLeast: true };
 }
 
 export interface Station {
@@ -115,6 +136,11 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
     }
     stations.get(key)!.points.push({ entityId, stateObj });
   }
+  // Points of a site in EVSE order (01 before 02, 2 before 10); the sites keep the configured order.
+  const order = (p: Station['points'][number]) => evseId(hass, p.entityId, p.stateObj) ?? p.entityId;
+  for (const station of stations.values()) {
+    station.points.sort((a, b) => order(a).localeCompare(order(b), undefined, { numeric: true }));
+  }
   return [...stations.values()];
 }
 
@@ -128,6 +154,12 @@ export function evseId(hass: HomeAssistant, entityId: string, stateObj?: HassEnt
   return device?.identifiers?.find(([domain]) => SUPPORTED_PLATFORMS.includes(domain))?.[1];
 }
 
+/** An EVSE ID split before its last part, the point's number on site: "DE*TNK*E00136*" and "02". */
+export function splitEvseId(id: string): [string, string] {
+  const cut = Math.max(id.lastIndexOf('*'), id.lastIndexOf('-')) + 1;
+  return [id.slice(0, cut), id.slice(cut)];
+}
+
 /** The connectors attribute, or an empty list when a provider leaves it out or sends something else. */
 export function connectorsOf(stateObj?: HassEntity): Connector[] {
   const connectors = stateObj?.attributes.connectors;
@@ -138,6 +170,37 @@ export function connectorsOf(stateObj?: HassEntity): Connector[] {
 export function maxPowerKw(connectors: Connector[]): number | undefined {
   const powers = connectors.map((c) => Number(c.max_power)).filter((p) => Number.isFinite(p) && p > 0);
   return powers.length ? Math.max(...powers) : undefined;
+}
+
+/** What a point offers: its plugs, an icon for them and its power, e.g. "CCS · CHAdeMO", "150 kW DC". */
+export function describePoint(stateObj: HassEntity, language: string): { label: string; icon: string; power: string } {
+  const connectors = connectorsOf(stateObj);
+  const plugs = connectors.map((c) => PLUGS[c.standard ?? '']?.label ?? c.standard).filter(Boolean);
+  const icon =
+    (connectors.length === 1 && PLUGS[connectors[0].standard ?? '']?.icon) ||
+    stateObj.attributes.icon ||
+    'mdi:ev-station';
+  const kw = maxPowerKw(connectors);
+  const current = connectors.some((c) => c.power_type === 'DC') ? 'DC' : connectors.length ? 'AC' : '';
+  const power = [kw ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(kw)} kW` : '', current]
+    .filter(Boolean)
+    .join(' ');
+  return { label: plugs.join(' · ') || stateObj.attributes.friendly_name || stateObj.entity_id, icon, power };
+}
+
+/** A site's points counted per kind (plugs and power), in the order the kinds first appear. */
+export function summarizeKinds(points: Station['points'], language: string) {
+  const kinds = new Map<string, ReturnType<typeof describePoint> & { free: number; total: number }>();
+  for (const { stateObj } of points) {
+    if (!stateObj) continue;
+    const kind = describePoint(stateObj, language);
+    const key = `${kind.label}|${kind.power}`;
+    if (!kinds.has(key)) kinds.set(key, { ...kind, free: 0, total: 0 });
+    const entry = kinds.get(key)!;
+    entry.total++;
+    if (availability(stateObj.state) === 'available') entry.free++;
+  }
+  return [...kinds.values()];
 }
 
 /** A duration in its two largest units, e.g. "2 Std. 5 Min.", for the time a point has kept its status. */
@@ -180,6 +243,33 @@ export function freeTimeline(
   }
   if (steps.length) steps.push([end, steps[steps.length - 1][1]]);
   return steps;
+}
+
+/**
+ * The time-weighted average of a free-count timeline in `slots` equal slots from `start` to `end`.
+ * A slot before the timeline begins (a point added since) has no average: undefined.
+ */
+export function slotAverages(
+  steps: [number, number][],
+  start: number,
+  end: number,
+  slots: number,
+): (number | undefined)[] {
+  const width = (end - start) / slots;
+  return Array.from({ length: slots }, (_, i) => {
+    const from = start + i * width;
+    const to = from + width;
+    let covered = 0;
+    let sum = 0;
+    steps.forEach(([t, n], j) => {
+      const overlap = Math.min(steps[j + 1]?.[0] ?? end, to) - Math.max(t, from);
+      if (overlap > 0) {
+        covered += overlap;
+        sum += n * overlap;
+      }
+    });
+    return covered ? sum / covered : undefined;
+  });
 }
 
 declare global {
@@ -230,6 +320,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     if (this.hass && this._config && !this._historyAt) this._fetchHistory();
   }
 
+  private get _periodMs(): number {
+    return (this._config.trend_hours || DEFAULT_TREND_HOURS) * 3_600_000;
+  }
+
   private async _fetchHistory(): Promise<void> {
     this._historyAt = Date.now();
     const entityIds = this._config.entities.filter((id) => this.hass.states[id]);
@@ -237,7 +331,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     try {
       this._history = await this.hass.callWS<HistoryStates>({
         type: 'history/history_during_period',
-        start_time: new Date(Date.now() - TREND_MS).toISOString(),
+        start_time: new Date(Date.now() - this._periodMs).toISOString(),
         entity_ids: entityIds,
         minimal_response: true,
         no_attributes: true,
@@ -248,31 +342,45 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   private _renderTrend(station: Station): TemplateResult | typeof nothing {
+    if (this._config.trend === false) return nothing;
+    const period = this._periodMs;
     const end = Date.now();
-    const start = end - TREND_MS;
+    const start = end - period;
     const steps = freeTimeline(
       this._history,
       station.points.map((p) => p.entityId),
       start,
       end,
     );
-    // A line squeezed into the last minutes of a 24 h axis reads as a glitch, so wait for an hour of history.
-    if (steps.length < 2 || end - steps[0][0] < 3_600_000) return nothing;
+    // Wait for one full slot of history: a lone sliver at the right edge reads as a glitch.
+    if (steps.length < 2 || end - steps[0][0] < period / TREND_SLOTS) return nothing;
     const total = station.points.length;
-    const x = (t: number) => (((t - start) / TREND_MS) * 100).toFixed(2);
-    const y = (n: number) => (20 - (n / total) * 18).toFixed(2);
-    const line = steps.map(([t, n], i) => (i ? `H${x(t)}V${y(n)}` : `M${x(t)} ${y(n)}`)).join('');
+    const lang = this.hass.language;
+    const time = new Intl.DateTimeFormat(
+      lang,
+      period > 24 * 3_600_000
+        ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
+        : { hour: '2-digit', minute: '2-digit' },
+    );
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+    const slot = period / TREND_SLOTS;
+    const label = localize(this.hass, 'card.trend', { hours: Math.round(period / 3_600_000) });
     return html`
-      <svg
-        class="trend"
-        viewBox="0 0 100 20"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label=${localize(this.hass, 'card.trend')}
-      >
-        <title>${localize(this.hass, 'card.trend')}</title>
-        <path class="area" d="${line}V20H${x(steps[0][0])}Z"></path>
-        <path class="line" d=${line}></path>
+      <svg class="trend" viewBox="0 0 ${TREND_SLOTS} 20" preserveAspectRatio="none" role="img" aria-label=${label}>
+        ${slotAverages(steps, start, end, TREND_SLOTS).map((avg, i) => {
+          if (avg === undefined) return nothing;
+          // Same colours as the counts: green above a third free, yellow below, red when none is free.
+          const level = avg === 0 ? 'out_of_order' : avg / total <= 1 / 3 ? 'occupied' : 'available';
+          const height = 2 + (avg / total) * 18;
+          return svg`<rect class=${level} x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
+            <title>${localize(this.hass, 'card.trend_slot', {
+              from: time.format(start + i * slot),
+              to: time.format(start + (i + 1) * slot),
+              free: number.format(avg),
+              total,
+            })}</title>
+          </rect>`;
+        })}
       </svg>
     `;
   }
@@ -318,32 +426,27 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     if (!stateObj) {
       return html`<div class="warning">${localize(this.hass, 'card.entity_not_found', { entity: entityId })}</div>`;
     }
-    const connectors = connectorsOf(stateObj);
-    const plugs = connectors.map((c) => PLUGS[c.standard ?? '']?.label ?? c.standard).filter(Boolean);
-    const icon =
-      (connectors.length === 1 && PLUGS[connectors[0].standard ?? '']?.icon) ||
-      stateObj.attributes.icon ||
-      'mdi:ev-station';
-    const kw = maxPowerKw(connectors);
-    const current = connectors.some((c) => c.power_type === 'DC') ? 'DC' : connectors.length ? 'AC' : '';
-    const power = kw ? `${new Intl.NumberFormat(this.hass.language, { maximumFractionDigits: 1 }).format(kw)} kW` : '';
+    const { label, icon, power } = describePoint(stateObj, this.hass.language);
     const status = availability(stateObj.state);
     const id = evseId(this.hass, entityId, stateObj);
-    // shortcut: last_changed restarts with Home Assistant, so after a restart this counts from the restart.
-    const since =
-      status === 'occupied' || status === 'out_of_order'
-        ? localize(this.hass, 'card.since', {
-            duration: formatDuration(Date.now() - Date.parse(stateObj.last_changed), this.hass.language),
-          })
-        : '';
+    let since = '';
+    if (status === 'occupied' || status === 'out_of_order') {
+      // A change newer than the last history fetch is not in it yet; last_changed has it then.
+      const fromHistory = changedSince(this._history[entityId], status);
+      const start = fromHistory?.since ?? Date.parse(stateObj.last_changed);
+      const duration = formatDuration(Date.now() - start, this.hass.language);
+      // "At least" only when the history reaches back to the start of the period, not for a point added since.
+      const atLeast = fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._periodMs) < 60_000;
+      since = localize(this.hass, 'card.since', { duration: atLeast ? `> ${duration}` : duration });
+    }
 
     return html`
       <button class="point" @click=${() => this._moreInfo(entityId)}>
         <ha-icon class="plug ${status}" .icon=${icon}></ha-icon>
         <span class="info">
-          <span class="plugs">${plugs.join(' · ') || stateObj.attributes.friendly_name}</span>
-          ${power ? html`<span class="power">${[power, current].filter(Boolean).join(' ')}</span>` : nothing}
-          ${id ? html`<span class="evse-id">${id}</span>` : nothing}
+          <span class="plugs">${label}</span>
+          ${power ? html`<span class="power">${power}</span>` : nothing}
+          ${id ? html`<span class="evse-id">${splitEvseId(id)[0]}<strong>${splitEvseId(id)[1]}</strong></span>` : nothing}
         </span>
         <span class="state">
           <span class="status ${status}">${localize(this.hass, `card.status.${status}`)}</span>
@@ -351,6 +454,30 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
         </span>
       </button>
     `;
+  }
+
+  private _renderKinds(station: Station): TemplateResult[] {
+    const kinds = summarizeKinds(station.points, this.hass.language);
+    // With a single kind the header's count already says it all.
+    const counted = kinds.length > 1;
+    return kinds.map(
+      (kind) => html`
+        <div class="kind">
+          <ha-icon class="plug ${kind.free ? 'available' : 'occupied'}" .icon=${kind.icon}></ha-icon>
+          <span class="info">
+            <span class="plugs">${kind.label}</span>
+            ${kind.power ? html`<span class="power">${kind.power}</span>` : nothing}
+          </span>
+          ${
+            counted
+              ? html`<span class="status ${kind.free ? 'available' : 'occupied'}">
+                  ${localize(this.hass, 'card.free', { free: kind.free, total: kind.total })}
+                </span>`
+              : nothing
+          }
+        </div>
+      `,
+    );
   }
 
   private _renderStation(station: Station): TemplateResult {
@@ -362,11 +489,12 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     return html`
       <div class="station">
         <button class="header" aria-expanded=${open} @click=${() => this._toggle(station.key)}>
+          <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-right'}></ha-icon>
           <span class="name">${station.name}</span>
+          ${this._renderTrend(station)}
           <span class="summary ${free ? 'available' : 'occupied'}">
             ${localize(this.hass, 'card.free', { free, total })}
           </span>
-          <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-down'}></ha-icon>
         </button>
         ${
           station.address
@@ -379,8 +507,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
               >`
             : nothing
         }
-        ${this._renderTrend(station)}
-        ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj)) : nothing}
+        ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj)) : this._renderKinds(station)}
       </div>
     `;
   }

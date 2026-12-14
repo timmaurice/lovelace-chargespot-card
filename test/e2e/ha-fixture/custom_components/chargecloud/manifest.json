@@ -1,0 +1,11 @@
+{
+  "domain": "chargecloud",
+  "name": "chargecloud (e2e stand-in)",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/timmaurice/lovelace-chargespot-card",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

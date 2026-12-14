@@ -22,10 +22,14 @@
     "test": "NODE_ENV=production vitest run --reporter=verbose",
     "watch": "rollup -c -w",
     "docker:start": "docker compose up -d",
-    "docker:stop": "docker compose down"
+    "docker:stop": "docker compose down",
+    "prepare": "husky",
+    "pretest:e2e": "node scripts/ensure-deps.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@rollup/plugin-json": "^6.2.0",
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@rollup/plugin-terser": "^1.1.0",
@@ -36,6 +40,7 @@
     "eslint-plugin-lit": "^2.4.0",
     "eslint-plugin-wc": "^3.1.1",
     "globals": "^17.15.0",
+    "husky": "^9.1.7",
     "jsdom": "^31.3.0",
     "lit": "^3.3.3",
     "prettier": "^3.10.3",

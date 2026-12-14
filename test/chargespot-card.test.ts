@@ -1,16 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   availability,
   ChargeSpotCard,
+  changedSince,
   cleanSiteName,
   evseId,
   formatDuration,
   freeTimeline,
   groupStations,
   mapUrl,
+  slotAverages,
+  splitEvseId,
+  summarizeKinds,
   maxPowerKw,
 } from '../src/chargespot-card';
-import { ChargeSpotCardEditor } from '../src/editor';
+import { applySites, ChargeSpotCardEditor, knownSites } from '../src/editor';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
 const site = { address: 'Alexanderplatz 1', postal_code: '10178', city: 'Berlin' };
@@ -87,8 +91,10 @@ describe('availability', () => {
     expect(availability('AVAILABLE')).toBe('available');
     expect(availability('charging')).toBe('occupied');
     expect(availability('INOPERATIVE')).toBe('out_of_order');
-    expect(availability('unavailable')).toBe('unknown');
-    expect(availability(undefined)).toBe('unknown');
+    expect(availability('UNKNOWN')).toBe('unknown');
+    expect(availability('unavailable')).toBe('no_data');
+    expect(availability('unknown')).toBe('no_data');
+    expect(availability(undefined)).toBe('no_data');
   });
 });
 
@@ -148,6 +154,70 @@ describe('site names and map links', () => {
   });
 });
 
+describe('summarizeKinds', () => {
+  it('counts free points per plug type and power, in order of appearance', () => {
+    const points = ['sensor.a', 'sensor.b', 'sensor.e', 'sensor.missing'].map((entityId) => ({
+      entityId,
+      stateObj: hass.states[entityId],
+    }));
+    hass.states['sensor.e'] = point('sensor.e', 'AVAILABLE', {
+      connectors: [{ standard: 'IEC_62196_T2', power_type: 'AC_3_PHASE', max_power: 22 }],
+    });
+    points[2].stateObj = hass.states['sensor.e'];
+    expect(summarizeKinds(points, 'de').map((k) => [k.label, k.power, k.free, k.total])).toEqual([
+      ['Type 2', '22 kW AC', 2, 2],
+      ['CCS · CHAdeMO', '150 kW DC', 0, 1],
+    ]);
+    delete hass.states['sensor.e'];
+  });
+});
+
+describe('slotAverages', () => {
+  it('weighs each count by how long it lasted and leaves slots before the history empty', () => {
+    // 4 slots of 10: nothing in the first, 2 free in the second, 2 then 0 half and half in the third.
+    const steps: [number, number][] = [
+      [10, 2],
+      [25, 0],
+      [40, 0],
+    ];
+    expect(slotAverages(steps, 0, 40, 4)).toEqual([undefined, 2, 1, 0]);
+  });
+});
+
+describe('changedSince', () => {
+  const at = (hoursAgo: number) => (now - hoursAgo * hour) / 1000;
+
+  it('finds the change across a restart gap and a repeated row', () => {
+    const entries = [
+      { s: 'AVAILABLE', lu: at(24) },
+      { s: 'CHARGING', lu: at(6) },
+      { s: 'unavailable', lu: at(1) },
+      { s: 'CHARGING', lu: at(0.9) },
+    ];
+    expect(changedSince(entries, 'occupied')).toEqual({ since: now - 6 * hour, atLeast: false });
+  });
+
+  it('marks a state older than the history as a lower bound', () => {
+    expect(changedSince([{ s: 'CHARGING', lu: at(24) }], 'occupied')).toEqual({
+      since: now - 24 * hour,
+      atLeast: true,
+    });
+  });
+
+  it('gives nothing when the newest row is another state, i.e. the change is newer than the fetch', () => {
+    expect(changedSince([{ s: 'AVAILABLE', lu: at(2) }], 'occupied')).toBeUndefined();
+    expect(changedSince(undefined, 'occupied')).toBeUndefined();
+  });
+});
+
+describe('splitEvseId', () => {
+  it('splits off the last part after * or -', () => {
+    expect(splitEvseId('DE*TNK*E00136*02')).toEqual(['DE*TNK*E00136*', '02']);
+    expect(splitEvseId('DE-GFX-EACE0705960-1')).toEqual(['DE-GFX-EACE0705960-', '1']);
+    expect(splitEvseId('ABC123')).toEqual(['', 'ABC123']);
+  });
+});
+
 describe('evseId', () => {
   it('reads the chargecloud device identifier, or an evse_id attribute', () => {
     expect(evseId(hass, 'sensor.a', hass.states['sensor.a'])).toBe('DE*BER*E0001*01');
@@ -157,6 +227,11 @@ describe('evseId', () => {
 });
 
 describe('groupStations', () => {
+  it('sorts the points of a site by EVSE ID, whatever order they were picked in', () => {
+    const [site] = groupStations(hass, ['sensor.b', 'sensor.a']);
+    expect(site.points.map((p) => p.entityId)).toEqual(['sensor.a', 'sensor.b']);
+  });
+
   it('groups points by address, keeps order and names the site after its device', () => {
     const stations = groupStations(hass, ['sensor.a', 'sensor.c', 'sensor.b', 'sensor.missing']);
     expect(stations.map((s) => [s.name, s.points.length])).toEqual([
@@ -185,6 +260,7 @@ describe('ChargeSpotCard', () => {
     expect(text).toContain('Belegt');
     expect(text).toMatch(/seit \d+ Std\./);
     expect(text).toContain('DE*BER*E0001*02');
+    expect([...root.querySelectorAll('.evse-id strong')].map((s) => s.textContent)).toContain('02');
     const link = root.querySelector<HTMLAnchorElement>('a.address')!;
     expect(link.textContent).toBe('Alexanderplatz 1, 10178 Berlin');
     expect(link.target).toBe('_blank');
@@ -192,13 +268,57 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelectorAll('.station')).toHaveLength(1);
   });
 
-  it('draws the free-count trend from the recorder history', async () => {
+  it('counts occupied-since from the history, not from last_changed', async () => {
+    const root = await render({ entities: ['sensor.b'] });
+    await new Promise((resolve) => setTimeout(resolve));
+    await (root.host as ChargeSpotCard).updateComplete;
+    expect(root.querySelector('.since')?.textContent).toBe('seit 6 Std.');
+  });
+
+  it('says "no data" when the integration has no answer', async () => {
+    hass.states['sensor.d'] = point('sensor.d', 'unavailable');
+    const root = await render({ entities: ['sensor.d'] });
+    expect(root.querySelector('.status')?.textContent).toBe('Keine Daten');
+    expect(root.querySelector('.status')?.classList.contains('no_data')).toBe(true);
+    delete hass.states['sensor.d'];
+  });
+
+  // Slot edges follow Date.now(); pin it to the fixtures' clock so a few ms of test time do not shift them.
+  const pinClock = () => vi.useFakeTimers({ toFake: ['Date'], now });
+  afterEach(() => vi.useRealTimers());
+
+  const bars = (root: ShadowRoot) =>
+    [...root.querySelectorAll('svg.trend rect')].map((r) => [r.getAttribute('class'), r.getAttribute('height')]);
+
+  it('draws 24 bars of the average free count from the recorder history', async () => {
+    pinClock();
     const root = await render({ entities: ['sensor.a', 'sensor.b'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (root.host as ChargeSpotCard).updateComplete;
-    expect(root.querySelector('svg.trend path.line')?.getAttribute('d')).toMatch(
-      /^M0\.00 2\.00H75\.00V11\.00H100\.00V11\.00$/,
-    );
+    // Both free until 6 h ago, then one: full bars, then half bars, all green (more than a third free).
+    expect(bars(root)).toEqual([...Array(18).fill(['available', '20']), ...Array(6).fill(['available', '11'])]);
+    expect(root.querySelector('svg.trend rect:last-child title')?.textContent).toMatch(/im Schnitt 1 von 2 frei$/);
+
+    // A single point that is busy is "none free": red.
+    const single = await render({ entities: ['sensor.b'] });
+    await new Promise((resolve) => setTimeout(resolve));
+    await (single.host as ChargeSpotCard).updateComplete;
+    expect(bars(single).slice(-6)).toEqual(Array(6).fill(['out_of_order', '2']));
+  });
+
+  it('spreads the bars over the configured period and can hide them', async () => {
+    pinClock();
+    const root = await render({ entities: ['sensor.a', 'sensor.b'], trend_hours: 48 });
+    await new Promise((resolve) => setTimeout(resolve));
+    await (root.host as ChargeSpotCard).updateComplete;
+    // The history reaches back 24 of the 48 hours: the older half has no bars.
+    expect(bars(root)).toHaveLength(12);
+    expect(root.querySelector('svg.trend rect')?.getAttribute('x')).toBe('12.15');
+
+    const hidden = await render({ entities: ['sensor.a', 'sensor.b'], trend: false });
+    await new Promise((resolve) => setTimeout(resolve));
+    await (hidden.host as ChargeSpotCard).updateComplete;
+    expect(hidden.querySelector('svg.trend')).toBeNull();
   });
 
   it('folds and unfolds a site on a header tap, starting folded when configured', async () => {
@@ -206,6 +326,12 @@ describe('ChargeSpotCard', () => {
     const header = root.querySelector<HTMLButtonElement>('.header')!;
     expect(root.querySelectorAll('.point')).toHaveLength(0);
     expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect([...root.querySelectorAll('.kind')].map((k) => k.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Type 2 22 kW AC 1 von 1 frei',
+      'CCS · CHAdeMO 150 kW DC 0 von 1 frei',
+    ]);
+    const single = await render({ entities: ['sensor.c'], collapsed: true });
+    expect(single.querySelector('.kind .status')).toBeNull();
     expect(root.textContent).toContain('1 von 2 frei');
     header.click();
     await (root.host as ChargeSpotCard).updateComplete;
@@ -247,13 +373,46 @@ describe('ChargeSpotCardEditor', () => {
     expect(options.map((o) => o.label)).toEqual(['Google Maps', 'Apple Maps', 'Waze']);
   });
 
-  it('drops an empty title and keeps the entity list', () => {
+  const site = 'Alexanderplatz 1, 10178 Berlin';
+
+  function change(entities: string[], value: Record<string, unknown>): unknown {
     const editor = new ChargeSpotCardEditor();
+    editor.hass = hass;
+    editor.setConfig({ type: 'custom:chargespot-card', entities });
     let config: unknown;
     editor.addEventListener('config-changed', (e) => (config = (e as CustomEvent).detail.config));
     (editor as unknown as { _valueChanged(e: unknown): void })._valueChanged({
-      detail: { value: { type: 'custom:chargespot-card', title: '' } },
+      detail: { value: { type: 'custom:chargespot-card', ...value } },
     });
-    expect(config).toEqual({ type: 'custom:chargespot-card', entities: [] });
+    return config;
+  }
+
+  it('drops an empty title and default trend settings, and keeps the entity list', () => {
+    expect(change([], { title: '', trend: true, trend_hours: 24 })).toEqual({
+      type: 'custom:chargespot-card',
+      entities: [],
+    });
+    expect(change([], { trend: false, trend_hours: 48 })).toEqual({
+      type: 'custom:chargespot-card',
+      entities: [],
+      trend: false,
+      trend_hours: 48,
+    });
+  });
+
+  it('lists every chargecloud site with its points', () => {
+    expect(knownSites(hass).map((s) => [s.key, s.points.map((p) => p.entityId)])).toEqual([
+      [site, ['sensor.a', 'sensor.b']],
+    ]);
+  });
+
+  it('adds all points of a ticked site and removes them again, keeping hand-picked points', () => {
+    const sites = knownSites(hass);
+    expect(applySites(['sensor.c'], sites, [], [site])).toEqual(['sensor.c', 'sensor.a', 'sensor.b']);
+    expect(applySites(['sensor.c', 'sensor.a', 'sensor.b'], sites, [site], [])).toEqual(['sensor.c']);
+    expect(change(['sensor.c'], { entities: ['sensor.c'], sites: [site] })).toEqual({
+      type: 'custom:chargespot-card',
+      entities: ['sensor.c', 'sensor.a', 'sensor.b'],
+    });
   });
 });
