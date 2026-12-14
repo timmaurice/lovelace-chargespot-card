@@ -1,0 +1,97 @@
+@use 'colors';
+
+// The history dialog: one lane per point, coloured by status over the chosen period.
+dialog {
+  width: min(560px, 92vw);
+  box-sizing: border-box;
+  padding: 16px 20px;
+  border: none;
+  border-radius: var(--ha-card-border-radius, 12px);
+  background: var(--card-background-color, var(--ha-card-background, #fff));
+  color: var(--primary-text-color);
+  // Opened from a badge, the dialog sits outside any card and needs HA's font itself.
+  font-family: var(--ha-font-family-body, Roboto, sans-serif);
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dialog-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.2em;
+  font-weight: 500;
+}
+
+dialog button {
+  all: unset;
+  cursor: pointer;
+  border-radius: 12px;
+}
+
+.period {
+  padding: 2px 10px;
+  font-size: 0.85em;
+  color: var(--secondary-text-color);
+}
+
+.period.active {
+  color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 15%, transparent);
+}
+
+.close {
+  display: flex;
+  padding: 4px;
+  color: var(--secondary-text-color);
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  margin-bottom: 10px;
+}
+
+.lane-name {
+  font-size: 0.9em;
+}
+
+.lane-stats {
+  color: var(--secondary-text-color);
+  font-size: 0.8em;
+  text-align: end;
+}
+
+.timeline {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 12px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--secondary-text-color);
+  font-size: 0.8em;
+}
+
+dialog button:focus-visible {
+  outline: 2px solid var(--primary-color);
+}
+
+@each $status in available, occupied, out_of_order, unknown, no_data {
+  .timeline rect.#{$status} {
+    fill: var(--cs-#{$status});
+  }
+}

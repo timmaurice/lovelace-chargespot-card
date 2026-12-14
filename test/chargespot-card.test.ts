@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { LitElement } from 'lit';
 import {
   availability,
   ChargeSpotCard,
@@ -11,13 +12,25 @@ import {
   freeTimeline,
   groupStations,
   mapUrl,
+  navUrl,
+  occupiedStats,
+  pointMatches,
+  statusSegments,
   type Station,
   slotAverages,
   splitEvseId,
   summarizeKinds,
   maxPowerKw,
 } from '../src/chargespot-card';
-import { applySites, ChargeSpotCardEditor, knownSites, orderBySites, pickedSites } from '../src/editor';
+import {
+  applySites,
+  ChargeSpotBadgeEditor,
+  ChargeSpotCardEditor,
+  knownSites,
+  orderBySites,
+  pickedSites,
+} from '../src/editor';
+import { ChargeSpotBadge } from '../src/chargespot-badge';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
 const site = { address: 'Alexanderplatz 1', postal_code: '10178', city: 'Berlin' };
@@ -139,6 +152,42 @@ describe('distance', () => {
   });
 });
 
+describe('plug and power filter', () => {
+  it('needs one connector with a wanted plug and enough power', () => {
+    const [a, b] = [hass.states['sensor.a'], hass.states['sensor.b']];
+    expect(pointMatches(a)).toBe(true);
+    expect(pointMatches(a, ['CCS'])).toBe(false);
+    expect(pointMatches(b, ['CCS'], 100)).toBe(true);
+    // CHAdeMO has 50 kW; the 150 kW belong to the CCS connector.
+    expect(pointMatches(b, ['CHAdeMO'], 100)).toBe(false);
+    expect(pointMatches(b, [], 100)).toBe(true);
+  });
+});
+
+describe('statusSegments and occupiedStats', () => {
+  it('turns history into status spans and sums occupation across a restart gap', () => {
+    const at = (h: number) => (h * hour) / 1000;
+    const entries = [
+      { s: 'AVAILABLE', lu: at(0) },
+      { s: 'CHARGING', lu: at(2) },
+      { s: 'unavailable', lu: at(3) },
+      { s: 'CHARGING', lu: at(3.5) },
+      { s: 'AVAILABLE', lu: at(5) },
+      { s: 'OUTOFORDER', lu: at(8) },
+    ];
+    const segments = statusSegments(entries, hour, 10 * hour);
+    expect(segments.map((s) => [s.from / hour, s.to / hour, s.status])).toEqual([
+      [1, 2, 'available'],
+      [2, 3, 'occupied'],
+      [3, 3.5, 'no_data'],
+      [3.5, 5, 'occupied'],
+      [5, 8, 'available'],
+      [8, 10, 'out_of_order'],
+    ]);
+    expect(occupiedStats(segments)).toEqual({ total: 2.5 * hour, longest: 2.5 * hour });
+  });
+});
+
 describe('freeTimeline', () => {
   it('counts the free points at every change and holds the last count until the end', () => {
     const start = now - 24 * hour;
@@ -163,6 +212,17 @@ describe('site names and map links', () => {
     expect(groupStations(hass, ['sensor.c'], { 'Europaplatz 1, Berlin': 'Berlin Hbf' })[0].name).toBe('Berlin Hbf');
     expect(groupStations(hass, ['sensor.c'], { Bahnhof: 'Berlin Hbf' })[0].name).toBe('Bahnhof');
     expect(groupStations(hass, ['sensor.a'])[0].name).toBe('Alexanderplatz Berlin');
+  });
+
+  it('starts route guidance by coordinates, or by address when there are none', () => {
+    const [withPos] = groupStations(hass, ['sensor.c']);
+    const [withoutPos] = groupStations(hass, ['sensor.a']);
+    expect(navUrl(withPos)).toBe('https://www.google.com/maps/dir/?api=1&destination=52.525,13.369');
+    expect(navUrl(withPos, 'apple')).toBe('https://maps.apple.com/?daddr=52.525,13.369');
+    expect(navUrl(withPos, 'waze')).toBe('https://waze.com/ul?ll=52.525,13.369&navigate=yes');
+    expect(navUrl(withoutPos, 'waze')).toBe(
+      'https://waze.com/ul?q=Alexanderplatz%201%2C%2010178%20Berlin&navigate=yes',
+    );
   });
 
   it('links to the coordinates, or the address when there are none', () => {
@@ -381,15 +441,17 @@ describe('ChargeSpotCard', () => {
     expect(opened).toBe('sensor.a');
   });
 
-  it('stubs a new card with every chargecloud sensor', () => {
+  it('stubs a new card with the first site', () => {
     expect(ChargeSpotCard.getStubConfig(hass)).toEqual({ entities: ['sensor.a', 'sensor.b'] });
     expect(ChargeSpotCard.getStubConfig()).toEqual({ entities: [] });
+    // The picker preview calls it with HA's own entity lists, which must not end up in the config.
+    const stub = ChargeSpotCard.getStubConfig as (...args: unknown[]) => unknown;
+    expect(stub(hass, ['light.x'], ['sensor.y'])).toEqual({ entities: ['sensor.a', 'sensor.b'] });
   });
 
-  it('suggests itself in the picker with the whole site of a chargecloud sensor, as the stub builds it', () => {
+  it('suggests itself in the picker with the whole site of a chargecloud sensor', () => {
     const suggestion = ChargeSpotCard.getEntitySuggestion(hass, 'sensor.b');
     expect(suggestion).toEqual({ config: { type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b'] } });
-    expect(suggestion?.config).toMatchObject(ChargeSpotCard.getStubConfig(hass, 'sensor.b'));
     expect(ChargeSpotCard.getEntitySuggestion(hass, 'sensor.other')).toBeNull();
     expect(ChargeSpotCard.getEntitySuggestion(hass, 'zone.home')).toBeNull();
   });
@@ -419,6 +481,73 @@ describe('ChargeSpotCard', () => {
     await new Promise((r) => setTimeout(r, 2100));
     await card.updateComplete;
     expect(changed()).toEqual([]);
+  });
+
+  it('leaves out points that do not fit the plug and power filter, and says so when none fits', async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.b'], plugs: ['CCS'] });
+    expect(root.querySelectorAll('.point')).toHaveLength(1);
+    expect(root.querySelector('.summary')?.textContent?.trim()).toBe('0 von 1 frei');
+    const none = await render({ entities: ['sensor.a', 'sensor.b'], min_power: 400 });
+    expect(none.textContent).toContain('Kein Ladepunkt passt zum Stecker- und Leistungsfilter.');
+  });
+
+  it('offers route guidance only at a site with a free point', async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.b', 'sensor.c'] });
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('a.navigate')];
+    expect(links).toHaveLength(1);
+    expect(links[0].href).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=Alexanderplatz%201%2C%2010178%20Berlin',
+    );
+    expect(links[0].textContent?.trim()).toBe('Navigieren');
+    const off = await render({ entities: ['sensor.a', 'sensor.b'], navigate: false });
+    expect(off.querySelector('a.navigate')).toBeNull();
+  });
+
+  it('shows a tile per site, and a tap opens the history of its points', async () => {
+    pinClock();
+    const root = await render({ entities: ['sensor.a', 'sensor.b', 'sensor.c'], layout: 'tile' });
+    const tiles = [...root.querySelectorAll<HTMLButtonElement>('.tile')];
+    expect(tiles.map((t) => t.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Alexanderplatz Berlin 1 von 2 frei',
+      'Bahnhof 0 von 1 frei',
+    ]);
+    expect(tiles[1].classList.contains('occupied')).toBe(true);
+    tiles[0].click();
+    const card = root.host as ChargeSpotCard;
+    await card.updateComplete;
+    const history = root.querySelector('chargespot-history') as LitElement;
+    await history.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve));
+    await history.updateComplete;
+    const dialog = history.shadowRoot!.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
+    const lanes = [...dialog.querySelectorAll('.lane')];
+    expect(lanes.map((l) => l.querySelector('.lane-name')?.textContent)).toEqual(['Type 2 · 01', 'CCS · CHAdeMO · 02']);
+    expect(lanes[0].querySelector('.lane-stats')?.textContent?.trim()).toBe('nicht belegt');
+    expect(lanes[1].querySelector('.lane-stats')?.textContent?.trim()).toBe('6 Std. belegt · längste 6 Std.');
+    expect([...lanes[1].querySelectorAll('rect')].map((r) => r.getAttribute('class'))).toEqual([
+      'available',
+      'occupied',
+    ]);
+    dialog.querySelector<HTMLButtonElement>('.close')!.click();
+    await card.updateComplete;
+    expect(root.querySelector('chargespot-history')).toBeNull();
+  });
+
+  it('opens the history dialog from the trend in the site header', async () => {
+    pinClock();
+    const root = await render({ entities: ['sensor.a', 'sensor.b'] });
+    await new Promise((resolve) => setTimeout(resolve));
+    const card = root.host as ChargeSpotCard;
+    await card.updateComplete;
+    root.querySelector<HTMLButtonElement>('.trend-button')!.click();
+    await card.updateComplete;
+    const history = root.querySelector('chargespot-history') as LitElement;
+    await history.updateComplete;
+    expect(history.shadowRoot!.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
+    // The header's fold button is not the trend's: the site stays as it was.
+    expect(root.querySelector('.header')?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('hides sites without a free point, and says so when none is left', async () => {
@@ -466,17 +595,34 @@ describe('ChargeSpotCard', () => {
 });
 
 describe('ChargeSpotCardEditor', () => {
-  it('labels the maps apps from the translations', async () => {
+  type Field = { name: string; schema?: Field[]; selector?: { select?: { options: { label: string }[] } } };
+  async function fields(config: Record<string, unknown>): Promise<Field[]> {
     const editor = new ChargeSpotCardEditor();
     editor.hass = hass;
-    editor.setConfig({ type: 'custom:chargespot-card', entities: [] });
+    editor.setConfig({ type: 'custom:chargespot-card', entities: [], ...config });
     document.body.append(editor);
     await editor.updateComplete;
-    const form = editor.shadowRoot!.querySelector('ha-form') as unknown as {
-      schema: { name: string; selector: { select?: { options: { label: string }[] } } }[];
-    };
-    const options = form.schema.find((s) => s.name === 'map_provider')!.selector.select!.options;
+    const form = editor.shadowRoot!.querySelector('ha-form') as unknown as { schema: Field[] };
+    editor.remove();
+    return form.schema.flatMap((s) => s.schema ?? [s]);
+  }
+
+  it('labels the maps apps from the translations', async () => {
+    const options = (await fields({})).find((s) => s.name === 'map_provider')!.selector!.select!.options;
     expect(options.map((o) => o.label)).toEqual(['Google Maps', 'Apple Maps', 'Waze']);
+  });
+
+  it('leaves out the options tiles do not use, and the period when the trend is off', async () => {
+    const names = async (config: Record<string, unknown>) => (await fields(config)).map((f) => f.name);
+    expect(await names({})).toEqual(
+      expect.arrayContaining(['collapsed', 'trend', 'trend_hours', 'navigate', 'map_provider']),
+    );
+    expect(await names({ trend: false })).not.toContain('trend_hours');
+    const tile = await names({ layout: 'tile' });
+    expect(tile.filter((n) => ['collapsed', 'trend', 'trend_hours', 'navigate', 'map_provider'].includes(n))).toEqual(
+      [],
+    );
+    expect(tile).toEqual(expect.arrayContaining(['distance_from', 'plugs', 'min_power']));
   });
 
   const site = 'Alexanderplatz 1, 10178 Berlin';
@@ -544,12 +690,89 @@ describe('ChargeSpotCardEditor', () => {
     expect(config()).not.toHaveProperty('names');
   });
 
-  it('writes point labels per site and drops cleared ones without touching other sites', () => {
-    const [alex] = knownSites(hass);
+  it('writes point labels and drops cleared ones without touching others', () => {
     const { editor, config } = editorFor(['sensor.a', 'sensor.b', 'sensor.c']);
     editor._update({ labels: { 'sensor.a': 'Old', 'sensor.c': 'Elsewhere' } });
-    editor._relabel(alex, { 'sensor.a': '', 'sensor.b': 'Right' });
+    editor._relabel('sensor.a', '');
+    editor._relabel('sensor.b', 'Right');
     expect(config()).toMatchObject({ labels: { 'sensor.b': 'Right', 'sensor.c': 'Elsewhere' } });
     expect((config() as { labels: object }).labels).not.toHaveProperty('sensor.a');
+  });
+
+  it('lists a configured point no integration knows any more, so it can be removed', async () => {
+    const editor = new ChargeSpotCardEditor();
+    editor.hass = hass;
+    editor.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.gone'] });
+    let config: { entities: string[] } | undefined;
+    editor.addEventListener('config-changed', (e) => (config = (e as CustomEvent).detail.config));
+    document.body.append(editor);
+    await editor.updateComplete;
+    const missing = [...editor.shadowRoot!.querySelectorAll('.missing')];
+    expect(missing.map((m) => m.textContent!.trim())).toEqual(['Entität nicht gefunden: sensor.gone']);
+    missing[0].querySelector('button')!.click();
+    expect(config?.entities).toEqual(['sensor.a']);
+    editor.remove();
+  });
+});
+
+describe('ChargeSpotBadge', () => {
+  async function badge(config: Record<string, unknown>): Promise<ShadowRoot> {
+    const el = new ChargeSpotBadge();
+    el.setConfig({ type: 'custom:chargespot-badge', entity: 'sensor.b', ...config } as never);
+    el.hass = hass;
+    document.body.append(el);
+    await el.updateComplete;
+    return el.shadowRoot!;
+  }
+  const text = (root: ShadowRoot) => root.querySelector('.badge')!.textContent!.replace(/\s+/g, ' ').trim();
+
+  it('counts the whole site of the chosen point', async () => {
+    const root = await badge({});
+    expect(text(root)).toBe('Alexanderplatz Berlin 1 von 2 frei');
+    expect(root.querySelector('.badge')!.classList.contains('available')).toBe(true);
+  });
+
+  it('takes an own name, can hide it, and warns about a missing entity', async () => {
+    expect(text(await badge({ name: 'Büro' }))).toBe('Büro 1 von 2 frei');
+    expect(text(await badge({ show_name: false }))).toBe('1 von 2 frei');
+    expect(text(await badge({ entity: 'sensor.gone' }))).toBe('Entität nicht gefunden: sensor.gone');
+  });
+
+  it('opens the history of its site on tap, stubs with a charging point and shows up in the badge picker', async () => {
+    const root = await badge({});
+    root.querySelector<HTMLElement>('.badge')!.click();
+    const history = document.body.querySelector('chargespot-history') as LitElement & { station: { name: string } };
+    expect(history.station.name).toBe('Alexanderplatz Berlin');
+    await history.updateComplete;
+    history.shadowRoot!.querySelector('dialog')!.close();
+    expect(document.body.querySelector('chargespot-history')).toBeNull();
+    expect(ChargeSpotBadge.getStubConfig(hass)).toEqual({ entity: 'sensor.a' });
+    expect(window.customBadges?.map((b) => b.type)).toContain('chargespot-badge');
+    expect(() => new ChargeSpotBadge().setConfig({ type: 'custom:chargespot-badge' } as never)).toThrow();
+  });
+});
+
+describe('ChargeSpotBadgeEditor', () => {
+  it('offers one entry per site, shows any point as its site and drops default values', async () => {
+    const editor = new ChargeSpotBadgeEditor();
+    editor.hass = hass;
+    editor.setConfig({ type: 'custom:chargespot-badge', entity: 'sensor.b' });
+    let config: Record<string, unknown> | undefined;
+    editor.addEventListener('config-changed', (e) => (config = (e as CustomEvent).detail.config));
+    document.body.append(editor);
+    await editor.updateComplete;
+    const form = editor.shadowRoot!.querySelector('ha-form') as unknown as HTMLElement & {
+      data: { entity: string };
+      schema: { name: string; selector: { select?: { options: { value: string; label: string }[] } } }[];
+    };
+    expect(form.schema[0].selector.select!.options).toEqual([
+      { value: 'sensor.a', label: 'Alexanderplatz Berlin (2 Ladepunkte)' },
+    ]);
+    expect(form.data.entity).toBe('sensor.a');
+    form.dispatchEvent(
+      new CustomEvent('value-changed', { detail: { value: { entity: 'sensor.a', name: '', show_name: true } } }),
+    );
+    expect(config).toEqual({ type: 'custom:chargespot-badge', entity: 'sensor.a' });
+    editor.remove();
   });
 });

@@ -1,4 +1,4 @@
-# ChargeSpot Card
+# 🔌 ChargeSpot Card
 
 [![Marketplace / HACS](https://img.shields.io/badge/Marketplace%20%2F%20HACS-Custom-41BDF5.svg?style=flat-square)](https://hacs.xyz/docs/faq/custom_repositories/)
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/timmaurice/lovelace-chargespot-card?style=flat-square)
@@ -10,6 +10,8 @@
 A custom Lovelace card for Home Assistant that shows the live availability of public EV charging points, grouped by site, so you see at a glance where you can plug in.
 
 <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="Card Screenshot" width="420" />
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile.png" alt="Tile layout" width="320" />
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badge" width="320" />
 
 ## Features
 
@@ -17,11 +19,15 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 - Shows each point's plug type, power in kW, AC or DC, and its EVSE ID with the point's number on site in bold.
 - Shows for how long a point has been occupied or out of order. The time comes from the recorder history, so it survives a restart of Home Assistant.
 - Says "No data" when the integration has no answer, instead of guessing a status.
+- A tap on the bars opens the history of every point: a coloured timeline over 24 hours or 7 days, with how long each point was occupied and its longest occupation.
 - Small bar chart per site with the average free points over the last 24 hours, or any period up to 7 days. Bars turn yellow when a third or less was free and red when none was; hover a bar for its time and value.
 - Sites fold and unfold with a tap; folded sites show one line per plug type and power.
 - Shows how far each site is from your home zone, a person or your car, puts the nearest first and can hide sites without a free point, so the nearest free charging point is on top.
 - Points that change status while you look flash briefly in their new colour (off with reduced motion).
-- Addresses open Google Maps, Apple Maps or Waze.
+- Addresses open Google Maps, Apple Maps or Waze, and a "Navigate" button starts route guidance to every site with a free point.
+- Filters by plug type and minimum power, so a car that needs CCS with 50 kW sees only the points that fit it.
+- A tile layout shows one compact tile per site, the size of Home Assistant's own tile card; a tap opens the history.
+- A ChargeSpot badge shows "3 of 10 free" for a site at the top of a dashboard. Pick any charging point of the site; the badge counts all of them.
 - Visual editor: tick whole sites, drag them into order, and give sites and single points your own names.
 
 ## Supported integrations
@@ -93,6 +99,9 @@ map_provider: apple
 distance_from: person.alex
 sort_by_distance: true
 only_free: true
+plugs:
+  - CCS
+min_power: 50
 names:
   'Alexanderplatz 1, 10178 Berlin': Office
 labels:
@@ -111,10 +120,30 @@ labels:
 | `distance_from`    | string  |          | Entity to measure each site's distance from: a zone (`zone.home`), a person or a device tracker such as your car. Straight-line distance, in miles when Home Assistant uses imperial units. |
 | `sort_by_distance` | boolean | `false`  | Nearest site first. Needs `distance_from`; sites without a position go last.                                                                                                                |
 | `only_free`        | boolean | `false`  | Hide sites without a free point.                                                                                                                                                            |
+| `plugs`            | list    |          | Only points with one of these plugs: `Type 2`, `CCS`, `CHAdeMO`, `Tesla`, `Schuko`.                                                                                                         |
+| `min_power`        | number  |          | Only points with a connector of at least this power in kW. With `plugs`, it must be the same connector.                                                                                     |
+| `navigate`         | boolean | `true`   | Show the "Navigate" link at sites with a free point. It opens the maps app from `map_provider`.                                                                                             |
+| `layout`           | string  | `list`   | `tile` shows one compact tile per site instead of the list; a tap opens the history. Tiles ignore `collapsed`, `trend`, `trend_hours`, `navigate` and `map_provider`.                       |
 | `names`            | map     |          | Own site names, keyed by the site's address as the card shows it under the site name.                                                                                                       |
 | `labels`           | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                                                                           |
 
 The bar chart and the occupied-since times read the recorder history, which is on by default. Without it the card still works, without the chart, and the times start again after a restart.
+
+### Badge
+
+Add it under **Badges → By badge → ChargeSpot Badge**, or in YAML:
+
+```yaml
+badges:
+  - type: custom:chargespot-badge
+    entity: sensor.alexanderplatz_berlin
+```
+
+| Name        | Type    | Default | Description                                                         |
+| ----------- | ------- | ------- | ------------------------------------------------------------------- |
+| `entity`    | string  |         | **Required.** Any charging point of the site; the badge counts all. |
+| `name`      | string  |         | Own name instead of the site name.                                  |
+| `show_name` | boolean | `true`  | Show the name above the count.                                      |
 
 <!-- ha-marketplace:exclude-start -->
 

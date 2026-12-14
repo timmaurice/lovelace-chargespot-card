@@ -3,18 +3,23 @@ import { property, state } from 'lit/decorators.js';
 import { ChargeSpotCardConfig, HomeAssistant, LovelaceCardEditor } from './types.js';
 import { localize } from './localize';
 import styles from './styles/editor.styles.scss';
-import { describePoint, evseId, groupStations, Station, SUPPORTED_PLATFORMS } from './chargespot-card';
+import { describePoint, evseId, groupStations, PLUG_LABELS, Station, supportedSensors } from './chargespot-card';
+import type { ChargeSpotBadgeConfig } from './chargespot-badge';
 
 const EDITOR_ELEMENT_NAME = 'chargespot-card-editor';
 
 const MAP_PROVIDERS = ['google', 'apple', 'waze'] as const;
+const LAYOUTS = ['list', 'tile'] as const;
 
 /** Every site the supported integrations know, from all their charging point sensors, under its default name. */
 export function knownSites(hass: HomeAssistant): Station[] {
-  const entityIds = Object.values(hass.entities ?? {})
-    .filter((e) => SUPPORTED_PLATFORMS.includes(e.platform ?? '') && e.entity_id.startsWith('sensor.'))
-    .map((e) => e.entity_id);
-  return groupStations(hass, entityIds);
+  return groupStations(hass, supportedSensors(hass));
+}
+
+/** "Name (2 charging points)", as the site lists show a site. */
+function siteLabel(hass: HomeAssistant, site: Station): string {
+  const count = site.points.length;
+  return `${site.name} (${localize(hass, count === 1 ? 'editor.point' : 'editor.points', { count })})`;
 }
 
 /** The sites with at least one picked point, in the order the card shows them. */
@@ -38,45 +43,56 @@ export function orderBySites(entities: string[], order: Station[]): string[] {
   return [...inSite, ...entities.filter((id) => !inSite.includes(id))];
 }
 
-const settingsSchema = (hass: HomeAssistant) => [
-  { name: 'title', selector: { text: {} } },
-  { name: 'collapsed', selector: { boolean: {} } },
-  { name: 'trend', selector: { boolean: {} } },
-  {
-    name: 'trend_hours',
-    selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
+const select = (hass: HomeAssistant, key: string, values: readonly string[]) => ({
+  select: {
+    mode: 'dropdown',
+    options: values.map((value) => ({ value, label: localize(hass, `editor.${key}.${value}`) })),
   },
-  {
-    name: 'map_provider',
-    selector: {
-      select: {
-        mode: 'dropdown',
-        options: MAP_PROVIDERS.map((value) => ({ value, label: localize(hass, `editor.map_providers.${value}`) })),
-      },
-    },
-  },
-  { name: 'distance_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
-  { name: 'sort_by_distance', selector: { boolean: {} } },
-  { name: 'only_free', selector: { boolean: {} } },
-];
+});
 
-const pointsSchema = [
-  {
-    name: 'entities',
-    selector: {
-      entity: {
-        multiple: true,
-        reorder: true,
-        filter: SUPPORTED_PLATFORMS.map((integration) => ({ integration, domain: 'sensor' })),
-      },
-    },
-  },
+/** A folded group in the form; `flatten` keeps its fields at the top level of the config. */
+const group = (name: string, icon: string, schema: object[]) => ({
+  type: 'expandable',
+  name,
+  icon,
+  flatten: true,
+  schema,
+});
+
+// Tiles have no folding, trend bars or address links, so their options are left out.
+const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
+  { name: 'title', selector: { text: {} } },
+  { name: 'layout', required: true, selector: select(hass, 'layouts', LAYOUTS) },
+  ...(config.layout === 'tile'
+    ? []
+    : [
+        group('display', 'mdi:view-list', [
+          { name: 'collapsed', selector: { boolean: {} } },
+          { name: 'trend', selector: { boolean: {} } },
+          ...(config.trend === false
+            ? []
+            : [
+                {
+                  name: 'trend_hours',
+                  selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
+                },
+              ]),
+          { name: 'navigate', selector: { boolean: {} } },
+          { name: 'map_provider', required: true, selector: select(hass, 'map_providers', MAP_PROVIDERS) },
+        ]),
+      ]),
+  group('distance', 'mdi:map-marker-distance', [
+    { name: 'distance_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
+    { name: 'sort_by_distance', selector: { boolean: {} } },
+    { name: 'only_free', selector: { boolean: {} } },
+  ]),
+  group('filter', 'mdi:filter-variant', [
+    { name: 'plugs', selector: { select: { multiple: true, mode: 'list', options: PLUG_LABELS } } },
+    { name: 'min_power', selector: { number: { min: 0, max: 400, step: 1, mode: 'box', unit_of_measurement: 'kW' } } },
+  ]),
 ];
 
 const NAME_SCHEMA = [{ name: 'name', selector: { text: {} } }];
-
-/** Text fields named by the entity id, so the form's data is the labels object itself. */
-const labelSchema = (site: Station) => site.points.map((p) => ({ name: p.entityId, selector: { text: {} } }));
 
 export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEditor {
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -97,6 +113,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (!config.title) delete config.title;
     if (!config.collapsed) delete config.collapsed;
     if (config.trend !== false) delete config.trend;
+    if (config.navigate !== false) delete config.navigate;
     if (!config.trend_hours || config.trend_hours === 24) delete config.trend_hours;
     if (!config.map_provider || config.map_provider === 'google') delete config.map_provider;
     if (!config.names || !Object.keys(config.names).length) delete config.names;
@@ -104,6 +121,9 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (!config.distance_from) delete config.distance_from;
     if (!config.sort_by_distance) delete config.sort_by_distance;
     if (!config.only_free) delete config.only_free;
+    if (!config.plugs?.length) delete config.plugs;
+    if (!config.min_power) delete config.min_power;
+    if (!config.layout || config.layout === 'list') delete config.layout;
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
   }
@@ -134,13 +154,15 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     this._labelsOpen = open;
   }
 
-  private _relabel(site: Station, value: Record<string, string>): void {
+  private _relabel(entityId: string, label: string): void {
     const labels = { ...this._config.labels };
-    for (const { entityId } of site.points) {
-      if (value[entityId]) labels[entityId] = value[entityId];
-      else delete labels[entityId];
-    }
+    if (label) labels[entityId] = label;
+    else delete labels[entityId];
     this._update({ labels });
+  }
+
+  private _removePoint(entityId: string): void {
+    this._update({ entities: (this._config.entities ?? []).filter((id) => id !== entityId) });
   }
 
   private _pointLabel(entityId: string): string {
@@ -151,8 +173,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
   }
 
   private _siteLabel(site: Station): string {
-    const count = site.points.length;
-    return `${site.name} (${localize(this.hass, count === 1 ? 'editor.point' : 'editor.points', { count })})`;
+    return siteLabel(this.hass, site);
   }
 
   private _renderSite(sites: Station[], site: Station, picked: boolean): TemplateResult {
@@ -192,14 +213,20 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
         </div>
         ${
           picked && this._labelsOpen.has(site.key)
-            ? html`<ha-form
-                class="points"
-                .hass=${this.hass}
-                .data=${Object.fromEntries(site.points.map((p) => [p.entityId, this._config.labels?.[p.entityId] ?? '']))}
-                .schema=${labelSchema(site)}
-                .computeLabel=${(s: { name: string }) => this._pointLabel(s.name)}
-                @value-changed=${(ev: CustomEvent<{ value: Record<string, string> }>) => this._relabel(site, ev.detail.value)}
-              ></ha-form>`
+            ? html`<div class="points">
+                ${site.points.map(
+                  ({ entityId }) =>
+                    html`<ha-form
+                      class="name"
+                      .hass=${this.hass}
+                      .data=${{ name: this._config.labels?.[entityId] ?? '' }}
+                      .schema=${NAME_SCHEMA}
+                      .computeLabel=${() => this._pointLabel(entityId)}
+                      @value-changed=${(ev: CustomEvent<{ value: { name?: string } }>) =>
+                        this._relabel(entityId, ev.detail.value.name ?? '')}
+                    ></ha-form>`,
+                )}
+              </div>`
             : nothing
         }
       </div>
@@ -211,11 +238,14 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     const sites = knownSites(this.hass);
     const picked = pickedSites(sites, this._config.entities ?? []);
     const others = sites.filter((s) => !picked.includes(s));
+    // Configured points no supported integration knows any more, e.g. a removed sensor: only removable.
+    const known = new Set(sites.flatMap((s) => s.points.map((p) => p.entityId)));
+    const missing = (this._config.entities ?? []).filter((id) => !known.has(id));
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ map_provider: 'google', trend: true, trend_hours: 24, ...this._config }}
-        .schema=${settingsSchema(this.hass)}
+        .data=${{ layout: 'list', map_provider: 'google', navigate: true, trend: true, trend_hours: 24, ...this._config }}
+        .schema=${settingsSchema(this.hass, this._config)}
         .computeLabel=${(s: { name: string }) => localize(this.hass, `editor.${s.name}`)}
         @value-changed=${(ev: CustomEvent<{ value: Partial<ChargeSpotCardConfig> }>) => this._update(ev.detail.value)}
       ></ha-form>
@@ -230,16 +260,20 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
       </ha-sortable>
       <div class="sites">${others.map((site) => this._renderSite(sites, site, false))}</div>
 
-      <ha-expansion-panel outlined .header=${localize(this.hass, 'editor.single_points')}>
-        <ha-form
-          .hass=${this.hass}
-          .data=${{ entities: this._config.entities ?? [] }}
-          .schema=${pointsSchema}
-          .computeLabel=${() => localize(this.hass, 'editor.entities')}
-          @value-changed=${(ev: CustomEvent<{ value: { entities?: string[] } }>) =>
-            this._update({ entities: ev.detail.value.entities ?? [] })}
-        ></ha-form>
-      </ha-expansion-panel>
+      ${missing.map(
+        (entityId) =>
+          html`<div class="missing">
+            <span>${localize(this.hass, 'card.entity_not_found', { entity: entityId })}</span>
+            <button
+              class="labels-toggle"
+              title=${localize(this.hass, 'editor.remove')}
+              aria-label=${localize(this.hass, 'editor.remove')}
+              @click=${() => this._removePoint(entityId)}
+            >
+              <ha-icon .icon=${'mdi:delete-outline'}></ha-icon>
+            </button>
+          </div>`,
+      )}
     `;
   }
 
@@ -250,4 +284,54 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
 
 if (!customElements.get(EDITOR_ELEMENT_NAME)) {
   customElements.define(EDITOR_ELEMENT_NAME, ChargeSpotCardEditor);
+}
+
+/** The badge's editor: one entry per site instead of one per charging point. */
+export class ChargeSpotBadgeEditor extends LitElement {
+  @property({ attribute: false }) public hass!: HomeAssistant;
+  @state() private _config!: ChargeSpotBadgeConfig;
+
+  public setConfig(config: ChargeSpotBadgeConfig): void {
+    this._config = config;
+  }
+
+  protected render(): TemplateResult | typeof nothing {
+    if (!this.hass || !this._config) return nothing;
+    const sites = knownSites(this.hass);
+    // The badge stores one point of the site; any point of it selects the site.
+    const site = sites.find((s) => s.points.some((p) => p.entityId === this._config.entity));
+    const schema = [
+      {
+        name: 'entity',
+        required: true,
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: sites.map((s) => ({ value: s.points[0].entityId, label: siteLabel(this.hass, s) })),
+          },
+        },
+      },
+      { name: 'name', selector: { text: {} } },
+      { name: 'show_name', selector: { boolean: {} } },
+    ];
+    return html`<ha-form
+      .hass=${this.hass}
+      .data=${{ show_name: true, ...this._config, entity: site?.points[0].entityId ?? this._config.entity }}
+      .schema=${schema}
+      .computeLabel=${(s: { name: string }) => localize(this.hass, `editor.badge.${s.name}`)}
+      @value-changed=${(ev: CustomEvent<{ value: ChargeSpotBadgeConfig }>) => this._changed(ev.detail.value)}
+    ></ha-form>`;
+  }
+
+  private _changed(value: ChargeSpotBadgeConfig): void {
+    const config = { ...this._config, ...value };
+    if (!config.name) delete config.name;
+    if (config.show_name !== false) delete config.show_name;
+    this._config = config;
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+  }
+}
+
+if (!customElements.get('chargespot-badge-editor')) {
+  customElements.define('chargespot-badge-editor', ChargeSpotBadgeEditor);
 }

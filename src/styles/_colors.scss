@@ -1,0 +1,8 @@
+// Status colours, shared by the card, the badge's history dialog and its lanes.
+:host {
+  --cs-available: var(--success-color, #43a047);
+  --cs-occupied: var(--warning-color, #ffa600);
+  --cs-out_of_order: var(--error-color, #db4437);
+  --cs-unknown: var(--disabled-color, #bdbdbd);
+  --cs-no_data: var(--disabled-color, #bdbdbd);
+}

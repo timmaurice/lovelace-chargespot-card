@@ -20,10 +20,10 @@ test.afterAll(async () => {
 test('follows a status change without a reload', async ({ page }) => {
   await page.goto(`/${urlPath}/0`);
   const card = page.locator('chargespot-card');
-  await expect(card.locator('.header .summary')).toHaveText('2 of 2 free', { timeout: 60_000 });
+  await expect(card.locator('.head .summary')).toHaveText('2 of 2 free', { timeout: 60_000 });
 
   await setState(POINT, 'CHARGING', original.attributes);
-  await expect(card.locator('.header .summary')).toHaveText('1 of 2 free');
+  await expect(card.locator('.head .summary')).toHaveText('1 of 2 free');
   await expect(card.locator('.point .status').first()).toHaveText('Occupied');
   await expect(card.locator('.point .since').first()).toHaveText('for < 1 min');
 

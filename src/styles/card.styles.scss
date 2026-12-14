@@ -1,21 +1,23 @@
-:host {
-  --cs-available: var(--success-color, #43a047);
-  --cs-occupied: var(--warning-color, #ffa600);
-  --cs-out_of_order: var(--error-color, #db4437);
-  --cs-unknown: var(--disabled-color, #bdbdbd);
-  --cs-no_data: var(--disabled-color, #bdbdbd);
-}
+@use 'colors';
 
 .card-content {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  container-type: inline-size;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .header {
   all: unset;
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -31,6 +33,9 @@
   flex: 1;
   min-width: 0;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .chevron {
@@ -44,13 +49,20 @@
   transform: rotate(90deg);
 }
 
-.trend {
+.trend-button {
+  all: unset;
   flex-shrink: 0;
+  display: flex;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.trend {
   width: 72px;
   height: 20px;
 }
 
-@each $status in available, occupied, out_of_order {
+@each $status in available, occupied, out_of_order, unknown, no_data {
   .trend rect.#{$status} {
     fill: var(--cs-#{$status});
   }
@@ -68,28 +80,74 @@
   overflow-wrap: anywhere;
 }
 
-.address {
-  display: inline-block;
+.address-row {
+  display: flex;
+  align-items: center;
   margin-bottom: 4px;
   // Lines up with the site name after the 24px chevron (-4px margin, 8px gap).
   margin-inline-start: 28px;
+}
+
+.address-row:empty {
+  display: none;
+}
+
+.navigate {
+  font-size: 0.9em;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--primary-color);
+  text-decoration: none;
+  --mdc-icon-size: 14px;
+}
+
+.navigate::before {
+  content: '·';
+  margin: 0 0.35em;
+  color: var(--secondary-text-color);
+}
+
+.navigate:first-child::before {
+  content: none;
+}
+
+.navigate:hover {
+  text-decoration: underline;
+}
+
+.address {
+  // One line: a long address gives way to the distance and the navigate link.
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--secondary-text-color);
   font-size: 0.9em;
   text-decoration: none;
 }
 
-.distance {
-  color: var(--secondary-text-color);
-  font-size: 0.9em;
+.distance,
+.navigate {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 
-.header + .distance {
-  margin-inline-start: 28px;
+.distance {
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
 }
 
+// A flex row drops a leading space in the content, so the gap is a margin.
 .address + .distance::before {
-  content: ' · ';
+  content: '·';
+  margin: 0 0.35em;
+}
+
+.trend-button:focus-visible,
+.navigate:focus-visible,
+.tile:focus-visible {
+  outline: 2px solid var(--primary-color);
 }
 
 .address:hover,
@@ -221,4 +279,79 @@
 
 .warning {
   color: var(--warning-color);
+}
+
+// Each tile is one 56px row of the sections grid, like Home Assistant's tile card.
+.card-content.tiles {
+  padding: 0;
+  gap: 0;
+}
+
+// A site as a compact tile, styled like Home Assistant's own tile card.
+.tile {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 10px;
+  border-radius: var(--ha-card-border-radius, 12px);
+  cursor: pointer;
+}
+
+.tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.tile-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tile .name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-state {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@each $status in available, occupied {
+  .tile.#{$status} .tile-icon {
+    color: var(--cs-#{$status});
+    background: color-mix(in srgb, var(--cs-#{$status}) 20%, transparent);
+  }
+}
+
+.tile.changed .tile-icon {
+  animation: cs-pop 0.5s ease-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile.changed .tile-icon {
+    animation: none;
+  }
+}
+
+// Last, so it wins over the .trend-button rule above.
+// A narrow card (picker preview, a phone column) keeps the site name readable instead of the bars.
+@container (max-width: 340px) {
+  .trend-button {
+    display: none;
+  }
 }

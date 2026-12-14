@@ -1,41 +1,34 @@
 # ChargeSpot Card – Todo
 
-Stand: 2026-12-14
+Stand: 2026-12-15
 
-## Vor dem ersten Release
+## Release 0.1.0
 
-- [x] Aktuelle Änderungen committen und pushen: Belegt-seit, aufklappbare Standorte, EVSE-ID, 24-h-Verlauf, `max_power` in kW, Standortnamen, Karten-Link.
-- [x] README ergänzen: Optionen `collapsed`, `map_provider`, `names`, Verlauf, EVSE-ID, Screenshot der Karte.
-- [x] Release-Notes `.github/release-notes/0.1.0.md` schreiben.
-- [ ] Release `0.1.0` taggen (Tim). Bis dahin schlägt der HACS-Validate-Workflow fehl.
-- [ ] Prüfen, dass CI (Build and Test, zizmor) auf GitHub grün läuft.
+- [ ] `0.1.0` taggen (Tim). Bis dahin schlägt der HACS-Validate-Workflow fehl, alle anderen Checks sind grün.
 
-## Ladepark
+## Ideen für die Karte
 
-- [x] Zugeklappte Ansicht mit Zusammenfassung pro Steckertyp und Leistung, z. B. „CCS 300 kW · 3 von 8 frei“.
-- [x] Editor: ganze Standorte auswählen statt einzelner Sensoren. Heute heißen alle Punkte eines Standorts gleich, z. B. zweimal „CKW Haldenstrasse 2 Rotkreuz“.
-- [x] Mit echten EVSE-IDs eines großen Parks getestet: Tribschenstrasse 21, Luzern, 10 Ladepunkte (`CH*CKW*EDP1000*346` bis `*363`).
-- [ ] Integration (functionpointer): Ein Eintrag pro Standort statt pro EVSE-ID wäre für Parks viel bequemer. Die API liefert den Standort sowieso mit. Erst entscheiden, ob dafür ein Issue oder ein PR dort sinnvoll ist.
+- [ ] „Meist frei um …“: typische Belegung pro Wochentag und Stunde aus der Historie (der Recorder hält standardmäßig 10 Tage, ENUM-Sensoren haben keine Langzeit-Statistik). Passt als Heatmap in den Verlaufs-Dialog.
+- [ ] „Wird voraussichtlich frei“: typische Ladedauer eines Punkts aus der Historie schätzen, klar als Schätzung beschriftet.
+- [ ] Kompakte Listen-Variante: eine Zeile pro Standort mit Name, „3 von 8 frei“ und Mini-Verlauf.
+- [ ] Kartenansicht: Standorte als Punkte, eingefärbt nach Belegung.
 
-## Verlauf und Belegt-seit
+## Doku
 
-- [x] Belegt-seit nach einem Home-Assistant-Neustart: `last_changed` zählt ab dem Neustart. Der echte Wechselzeitpunkt ließe sich aus der schon geladenen Historie ablesen.
-- [ ] Können wir die History mit mehr details anzeigen in einer lightbox bei klick auf sie.
-- [x] Verlauf mit echten 24-h-Daten im Docker anschauen. Er erscheint erst ab einer Stunde Historie.
-- [x] Entscheiden, ob Verlauf und Zeitraum (24 h) einstellbar sein sollen.
+- [ ] README: Automations-Beispiel „Benachrichtigen, wenn ein Ladepunkt frei wird“, eventuell als Blueprint.
 
-## Anzeige und Alltag
+## Integration (functionpointer, nicht in der Karte)
 
-- [x] „Keine Daten“ statt „Unbekannt“, wenn die Integration nicht antwortet (`unavailable`). Heute sieht das aus wie ein Status der Ladesäule.
-- [x] Nächster freier Ladepunkt: Entfernung von `zone.home`, Fahrzeug oder `person.*` anzeigen, danach sortieren, Option „nur Standorte mit freien Punkten“.
-- [ ] „Meist frei um …“: typische Belegung pro Stunde aus der Historie (standardmäßig 10 Tage, ENUM-Sensoren haben keine Langzeit-Statistik).
-- [ ] Kompakte Darstellung: eine Zeile pro Standort (Name, „3 von 8 frei“, Mini-Verlauf) oder eine Badge-Variante.
-- [ ] README: Automations-Beispiel „Benachrichtigen, wenn ein Ladepunkt frei wird“.
-- [x] Vorschlag im Karten-Picker über `getEntitySuggestion`, wie bei der Tankerkönig-Karte.
-- [ ] Preise und Öffnungszeiten: Die chargecloud-API liefert `tariff_id` und `opening_times`, die Integration gibt sie aber nicht an Home Assistant weiter. Ginge nur über eine Änderung an der Integration.
+- [ ] Ein Eintrag pro Standort statt pro EVSE-ID wäre für Parks viel bequemer; die API liefert den Standort mit. Erst entscheiden, ob Issue oder PR.
+- [ ] Preise und Öffnungszeiten: Die API liefert `tariff_id` und `opening_times`, die Integration gibt sie nicht an Home Assistant weiter.
 
 ## Später
 
 - [ ] Weitere Anbieter: Plattform in `SUPPORTED_PLATFORMS`, Statusnamen in `STATUS_MAP`.
-- [x] Playwright-e2e-Tests wie bei der Tankerkönig-Karte.
-- [x] Husky-Pre-commit-Hook (format + lint) wie in den anderen Karten.
+
+## Erledigt
+
+- Karte: Standorte gruppiert und zuklappbar, Zusammenfassung pro Steckertyp, EVSE-ID, „Belegt seit“ aus der Historie, „Keine Daten“, Verlauf als Balken (an/aus, 1–168 h) mit Verlaufs-Dialog, Entfernung mit Sortierung und „nur freie“, Stecker- und Leistungsfilter, Navigieren (abschaltbar), Kachel-Layout in Tile-Größe, Badge, Animation bei Statuswechsel, Vorschlag im Karten-Picker.
+- Editor: Standorte ankreuzen und sortieren, Standorte und Ladepunkte benennen, Einstellungen in Gruppen, Kachel-Modus blendet unwirksame Optionen aus.
+- Getestet mit einem großen Park: Tribschenstrasse 21, Luzern, 10 Ladepunkte.
+- Repo: Vitest, Playwright-e2e, Husky, README und Release-Notes 0.1.0, Einstellungen wie die übrigen Repos.

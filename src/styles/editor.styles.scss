@@ -19,9 +19,6 @@ h3 {
 .label {
   cursor: pointer;
 }
-ha-expansion-panel {
-  margin-top: 16px;
-}
 .labels-toggle {
   all: unset;
   cursor: pointer;
@@ -40,6 +37,19 @@ ha-expansion-panel {
 }
 
 .points {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0 40px 12px 76px;
+}
+
+.missing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.missing {
+  justify-content: space-between;
+  color: var(--warning-color);
 }

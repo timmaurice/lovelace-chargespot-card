@@ -13,13 +13,20 @@
     "since": "for {duration}",
     "trend": "Average free points over the last {hours} h",
     "trend_slot": "{from}–{to}: {free} of {total} free on average",
-    "none_free": "No site has a free charging point right now."
+    "none_free": "No site has a free charging point right now.",
+    "navigate": "Navigate",
+    "none_match": "No charging point matches the plug and power filter.",
+    "period_day": "24 h",
+    "period_week": "7 days",
+    "close": "Close",
+    "now": "now",
+    "occupied_total": "occupied {total} · longest {longest}",
+    "never_occupied": "not occupied"
   },
   "editor": {
     "title": "Title",
-    "entities": "Charging points",
     "collapsed": "Start sites collapsed",
-    "map_provider": "Maps app for addresses",
+    "map_provider": "Maps app for addresses and navigation",
     "map_providers": {
       "google": "Google Maps",
       "apple": "Apple Maps",
@@ -30,10 +37,26 @@
     "point": "{count} charging point",
     "trend": "Show free-count trend",
     "trend_hours": "Trend and history period (hours)",
-    "single_points": "Single charging points",
     "point_labels": "Name charging points",
     "distance_from": "Show distance from (zone, person or vehicle)",
     "sort_by_distance": "Nearest site first",
-    "only_free": "Only sites with a free point"
+    "only_free": "Only sites with a free point",
+    "layout": "Layout",
+    "layouts": {
+      "list": "List",
+      "tile": "Tiles"
+    },
+    "plugs": "Only these plugs",
+    "min_power": "Minimum power",
+    "remove": "Remove",
+    "display": "Display",
+    "distance": "Distance",
+    "filter": "Plug and power filter",
+    "navigate": "Show \"Navigate\" at sites with a free point",
+    "badge": {
+      "entity": "Site",
+      "name": "Name",
+      "show_name": "Show name"
+    }
   }
 }

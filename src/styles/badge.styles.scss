@@ -1,0 +1,48 @@
+@use 'colors';
+
+// Sized and styled like Home Assistant's own entity badge.
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: var(--ha-badge-size, 36px);
+  padding: 0 12px 0 8px;
+  border-radius: var(--ha-badge-border-radius, 18px);
+  background: var(--ha-card-background, var(--card-background-color, #fff));
+  border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+  box-shadow: var(--ha-card-box-shadow, none);
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  --mdc-icon-size: var(--ha-badge-icon-size, 18px);
+}
+
+.badge:focus-visible {
+  outline: 2px solid var(--primary-color);
+}
+
+@each $status in available, occupied, out_of_order {
+  .#{$status} ha-icon {
+    color: var(--cs-#{$status});
+  }
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+}
+
+.label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 10px;
+  color: var(--secondary-text-color);
+}
+
+.content {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--primary-text-color);
+}

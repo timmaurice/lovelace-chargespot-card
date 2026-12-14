@@ -75,6 +75,14 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   sort_by_distance?: boolean;
   /** Hide sites without a free point. */
   only_free?: boolean;
+  /** Only points with one of these plugs ("Type 2", "CCS", "CHAdeMO", "Tesla", "Schuko"). */
+  plugs?: string[];
+  /** Only points with a connector of at least this power in kW (together with `plugs`, the same connector). */
+  min_power?: number;
+  /** Show the "Navigate" link at sites with a free point (default true). */
+  navigate?: boolean;
+  /** `tile`: one compact tile per site, which opens the history dialog. */
+  layout?: 'list' | 'tile';
 }
 
 /** The recorder's minimal history: state and last-updated time in epoch seconds. */

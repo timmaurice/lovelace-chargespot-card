@@ -29,7 +29,7 @@ test.describe('The card on a real dashboard', () => {
     await expect(card.locator('ha-card')).toBeVisible({ timeout: 60_000 });
 
     await expect(card.locator('.header .name')).toHaveText(['E2E Alexanderplatz', 'E2E Europaplatz']);
-    await expect(card.locator('.header .summary')).toHaveText(['1 of 3 free', '2 of 2 free']);
+    await expect(card.locator('.head .summary')).toHaveText(['1 of 3 free', '2 of 2 free']);
     await expect(card.locator('.address').first()).toHaveText('Alexanderplatz 1, 10178 Berlin');
     await expect(card.locator('.point .status')).toHaveText([
       'Available',

@@ -13,13 +13,20 @@
     "since": "seit {duration}",
     "trend": "Freie Ladepunkte im Schnitt, letzte {hours} Std.",
     "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei",
-    "none_free": "Gerade hat kein Standort einen freien Ladepunkt."
+    "none_free": "Gerade hat kein Standort einen freien Ladepunkt.",
+    "navigate": "Navigieren",
+    "none_match": "Kein Ladepunkt passt zum Stecker- und Leistungsfilter.",
+    "period_day": "24 Std.",
+    "period_week": "7 Tage",
+    "close": "Schließen",
+    "now": "jetzt",
+    "occupied_total": "{total} belegt · längste {longest}",
+    "never_occupied": "nicht belegt"
   },
   "editor": {
     "title": "Titel",
-    "entities": "Ladepunkte",
     "collapsed": "Standorte zugeklappt starten",
-    "map_provider": "Karten-App für Adressen",
+    "map_provider": "Karten-App für Adressen und Navigation",
     "map_providers": {
       "google": "Google Maps",
       "apple": "Apple Maps",
@@ -30,10 +37,26 @@
     "point": "{count} Ladepunkt",
     "trend": "Verlauf der freien Punkte anzeigen",
     "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)",
-    "single_points": "Einzelne Ladepunkte",
     "point_labels": "Ladepunkte benennen",
     "distance_from": "Entfernung anzeigen von (Zone, Person oder Fahrzeug)",
     "sort_by_distance": "Nächsten Standort zuerst",
-    "only_free": "Nur Standorte mit freiem Ladepunkt"
+    "only_free": "Nur Standorte mit freiem Ladepunkt",
+    "layout": "Darstellung",
+    "layouts": {
+      "list": "Liste",
+      "tile": "Kacheln"
+    },
+    "plugs": "Nur diese Stecker",
+    "min_power": "Mindestleistung",
+    "remove": "Entfernen",
+    "display": "Anzeige",
+    "distance": "Entfernung",
+    "filter": "Stecker- und Leistungsfilter",
+    "navigate": "„Navigieren“ bei Standorten mit freiem Punkt zeigen",
+    "badge": {
+      "entity": "Standort",
+      "name": "Name",
+      "show_name": "Name zeigen"
+    }
   }
 }

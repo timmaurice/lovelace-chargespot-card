@@ -12,6 +12,9 @@ import {
 } from './types.js';
 import { localize } from './localize';
 import styles from './styles/card.styles.scss';
+import historyStyles from './styles/history.styles.scss';
+// The bundle's entry is this file, so the badge comes along with it.
+import './chargespot-badge';
 
 export interface LovelaceHelpers {
   createCardElement(config: { type: string; [key: string]: unknown }): LovelaceCard;
@@ -49,6 +52,20 @@ const PLUGS: Record<string, { label: string; icon: string }> = {
   TESLA: { label: 'Tesla', icon: 'mdi:ev-plug-tesla' },
   DOMESTIC_F: { label: 'Schuko', icon: 'mdi:power-socket-eu' },
 };
+
+/** Plug names the card knows, for the editor's filter. */
+export const PLUG_LABELS = Object.values(PLUGS).map((p) => p.label);
+
+/** A connector's plug name, e.g. "CCS"; an unknown standard keeps its raw name. */
+const plugLabel = (c: Connector) => PLUGS[c.standard ?? '']?.label ?? c.standard ?? '';
+
+/** Whether a point has one connector with one of the wanted plugs and at least the minimum power. */
+export function pointMatches(stateObj: HassEntity, plugs: string[] = [], minPower = 0): boolean {
+  if (!plugs.length && !minPower) return true;
+  return connectorsOf(stateObj).some(
+    (c) => (!plugs.length || plugs.includes(plugLabel(c))) && (!minPower || Number(c.max_power) >= minPower),
+  );
+}
 
 export function availability(state: string | undefined): Availability {
   // Home Assistant's own states, not the provider's: the integration has no answer to show.
@@ -103,6 +120,22 @@ export function mapUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
   if (provider === 'waze')
     return hasPos ? `https://waze.com/ul?ll=${lat},${lon}&navigate=yes` : `https://waze.com/ul?q=${query}`;
   return `https://www.google.com/maps/search/?api=1&query=${hasPos ? `${lat},${lon}` : query}`;
+}
+
+/** The sensors of every supported integration, in registry order. */
+export const supportedSensors = (hass?: HomeAssistant): string[] =>
+  Object.values(hass?.entities ?? {})
+    .filter((entry) => SUPPORTED_PLATFORMS.includes(entry.platform ?? '') && entry.entity_id.startsWith('sensor.'))
+    .map((entry) => entry.entity_id);
+
+/** A link that starts route guidance to the site in the chosen maps app. */
+export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
+  const { latitude: lat, longitude: lon } = station;
+  const hasPos = typeof lat === 'number' && typeof lon === 'number';
+  const dest = hasPos ? `${lat},${lon}` : encodeURIComponent(station.address || station.name);
+  if (provider === 'apple') return `https://maps.apple.com/?daddr=${dest}`;
+  if (provider === 'waze') return `https://waze.com/ul?${hasPos ? 'll' : 'q'}=${dest}&navigate=yes`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
 }
 
 /**
@@ -176,7 +209,7 @@ export function maxPowerKw(connectors: Connector[]): number | undefined {
 /** What a point offers: its plugs, an icon for them and its power, e.g. "CCS · CHAdeMO", "150 kW DC". */
 export function describePoint(stateObj: HassEntity, language: string): { label: string; icon: string; power: string } {
   const connectors = connectorsOf(stateObj);
-  const plugs = connectors.map((c) => PLUGS[c.standard ?? '']?.label ?? c.standard).filter(Boolean);
+  const plugs = connectors.map(plugLabel).filter(Boolean);
   const icon =
     (connectors.length === 1 && PLUGS[connectors[0].standard ?? '']?.icon) ||
     stateObj.attributes.icon ||
@@ -307,6 +340,39 @@ export function freeTimeline(
   return steps;
 }
 
+/** A point's history as status spans from `start` to `end`; time before its first entry has no span. */
+export function statusSegments(
+  entries: { s: string; lu: number }[] = [],
+  start: number,
+  end: number,
+): { from: number; to: number; status: Availability }[] {
+  return entries
+    .map((e, i) => ({
+      from: Math.max(e.lu * 1000, start),
+      to: Math.min(entries[i + 1] ? entries[i + 1].lu * 1000 : end, end),
+      status: availability(e.s),
+    }))
+    .filter((s) => s.to > s.from);
+}
+
+/** Total and longest time occupied; a no-data gap (a restart) does not end an occupation. */
+export function occupiedStats(segments: { from: number; to: number; status: Availability }[]): {
+  total: number;
+  longest: number;
+} {
+  let total = 0;
+  let longest = 0;
+  let run = 0;
+  for (const s of segments) {
+    if (s.status === 'occupied') {
+      total += s.to - s.from;
+      run += s.to - s.from;
+      longest = Math.max(longest, run);
+    } else if (s.status !== 'no_data') run = 0;
+  }
+  return { total, longest };
+}
+
 /**
  * The time-weighted average of a free-count timeline in `slots` equal slots from `start` to `end`.
  * A slot before the timeline begins (a point added since) has no average: undefined.
@@ -344,6 +410,7 @@ declare global {
       preview?: boolean;
       getEntitySuggestion?: (hass: HomeAssistant, entityId: string) => { config: Record<string, unknown> } | null;
     }[];
+    customBadges?: { type: string; name: string; description: string; documentationURL: string; preview?: boolean }[];
     loadCardHelpers(): Promise<LovelaceHelpers>;
   }
 }
@@ -356,6 +423,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   @state() private _history: HistoryStates = {};
   private _historyAt = 0;
   private _fetches = 0;
+  // The site whose history dialog is open.
+  @state() private _dialog?: string;
   // Last seen value per point (status) and site (free count), and when it changed, to animate live changes.
   private _seen = new Map<string, { value: string; at: number }>();
   private _ticker?: number;
@@ -396,18 +465,28 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const entityIds = this._config.entities.filter((id) => this.hass.states[id]);
     if (!entityIds.length) return;
     try {
-      const history = await this.hass.callWS<HistoryStates>({
-        type: 'history/history_during_period',
-        start_time: new Date(Date.now() - this._periodMs).toISOString(),
-        entity_ids: entityIds,
-        minimal_response: true,
-        no_attributes: true,
-      });
+      const history = await queryHistory(this.hass, entityIds, this._periodMs);
       // A newer fetch (after a config change) may have started meanwhile; its answer wins.
       if (fetch === this._fetches) this._history = history;
     } catch {
       // No recorder, or a user without history access: the card works without the trend.
     }
+  }
+
+  private _openHistory(station: Station): void {
+    this._dialog = station.key;
+  }
+
+  private _renderDialog(stations: Station[]): TemplateResult | typeof nothing {
+    const station = stations.find((s) => s.key === this._dialog);
+    return station
+      ? html`<chargespot-history
+          .hass=${this.hass}
+          .station=${station}
+          .labels=${this._config.labels ?? {}}
+          @closed=${() => (this._dialog = undefined)}
+        ></chargespot-history>`
+      : nothing;
   }
 
   private _renderTrend(station: Station): TemplateResult | typeof nothing {
@@ -435,13 +514,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const slot = period / TREND_SLOTS;
     const label = localize(this.hass, 'card.trend', { hours: Math.round(period / 3_600_000) });
     return html`
-      <svg class="trend" viewBox="0 0 ${TREND_SLOTS} 20" preserveAspectRatio="none" role="img" aria-label=${label}>
-        ${slotAverages(steps, start, end, TREND_SLOTS).map((avg, i) => {
-          if (avg === undefined) return nothing;
-          // Same colours as the counts: green above a third free, yellow below, red when none is free.
-          const level = avg === 0 ? 'out_of_order' : avg / total <= 1 / 3 ? 'occupied' : 'available';
-          const height = 2 + (avg / total) * 18;
-          return svg`<rect class=${level} x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
+      <button class="trend-button" title=${label} @click=${() => this._openHistory(station)}>
+        <svg class="trend" viewBox="0 0 ${TREND_SLOTS} 20" preserveAspectRatio="none" role="img" aria-label=${label}>
+          ${slotAverages(steps, start, end, TREND_SLOTS).map((avg, i) => {
+            if (avg === undefined) return nothing;
+            // Same colours as the counts: green above a third free, yellow below, red when none is free.
+            const level = avg === 0 ? 'out_of_order' : avg / total <= 1 / 3 ? 'occupied' : 'available';
+            const height = 2 + (avg / total) * 18;
+            return svg`<rect class=${level} x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
             <title>${localize(this.hass, 'card.trend_slot', {
               from: time.format(start + i * slot),
               to: time.format(start + (i + 1) * slot),
@@ -449,8 +529,9 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
               total,
             })}</title>
           </rect>`;
-        })}
-      </svg>
+          })}
+        </svg>
+      </button>
     `;
   }
 
@@ -467,20 +548,21 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   /** All charging points the supported integrations know, or only those at the site of `around`. */
-  public static getStubConfig(hass?: HomeAssistant, around?: string): Record<string, unknown> {
-    const entities = Object.values(hass?.entities ?? {})
-      .filter((entry) => SUPPORTED_PLATFORMS.includes(entry.platform ?? '') && entry.entity_id.startsWith('sensor.'))
-      .map((entry) => entry.entity_id);
-    if (!hass || !around) return { entities };
-    const site = groupStations(hass, entities).find((s) => s.points.some((p) => p.entityId === around));
-    return { entities: site ? site.points.map((p) => p.entityId) : [around] };
+  // HA passes (hass, entities, entitiesFallback); the card picks its own points instead.
+  // One site keeps the picker preview small; the editor adds more.
+  public static getStubConfig(hass?: HomeAssistant): Record<string, unknown> {
+    const [site] = hass ? groupStations(hass, supportedSensors(hass)) : [];
+    return { entities: site ? site.points.map((p) => p.entityId) : [] };
   }
 
   /** The picker suggests the card, with the point's whole site, for a charging point sensor of a supported integration. */
   public static getEntitySuggestion(hass: HomeAssistant, entityId: string): { config: Record<string, unknown> } | null {
     const entry = hass?.entities?.[entityId];
     if (!SUPPORTED_PLATFORMS.includes(entry?.platform ?? '') || !entityId.startsWith('sensor.')) return null;
-    return { config: { type: `custom:${ELEMENT_NAME}`, ...ChargeSpotCard.getStubConfig(hass, entityId) } };
+    const site = groupStations(hass, supportedSensors(hass)).find((s) => s.points.some((p) => p.entityId === entityId));
+    return {
+      config: { type: `custom:${ELEMENT_NAME}`, entities: site ? site.points.map((p) => p.entityId) : [entityId] },
+    };
   }
 
   /** Masonry rows: one for the title, per site its header plus a point each, or two when it starts folded. */
@@ -491,7 +573,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   public getGridOptions(): LovelaceGridOptions {
-    return { columns: 6, min_columns: 4, rows: 'auto', min_rows: 2 };
+    const tile = this._config?.layout === 'tile';
+    return { columns: 6, min_columns: tile ? 3 : 4, rows: 'auto', min_rows: tile ? 1 : 2 };
   }
 
   private _toggle(key: string): void {
@@ -595,53 +678,101 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const open = Boolean(this._config.collapsed) === this._toggled.has(station.key);
     return html`
       <div class="station">
-        <button class="header" aria-expanded=${open} @click=${() => this._toggle(station.key)}>
-          <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-right'}></ha-icon>
-          <span class="name">${station.name}</span>
+        <div class="head">
+          <button class="header" aria-expanded=${open} @click=${() => this._toggle(station.key)}>
+            <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-right'}></ha-icon>
+            <span class="name">${station.name}</span>
+          </button>
           ${this._renderTrend(station)}
           <span class="summary ${free ? 'available' : 'occupied'} ${freeChanged ? 'changed' : ''}">
             ${localize(this.hass, 'card.free', { free, total })}
           </span>
-        </button>
-        ${
-          station.address
-            ? html`<a
-                class="address"
-                href=${mapUrl(station, this._config.map_provider)}
-                target="_blank"
-                rel="noopener noreferrer"
-                >${station.address}</a
-              >`
-            : nothing
-        }
-        ${
-          distance !== undefined
-            ? html`<span class="distance"
-                >${formatDistance(distance, this.hass.language, this.hass.config?.unit_system?.length === 'mi')}</span
-              >`
-            : nothing
-        }
+        </div>
+        <div class="address-row">
+          ${
+            station.address
+              ? html`<a
+                  class="address"
+                  href=${mapUrl(station, this._config.map_provider)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >${station.address}</a
+                >`
+              : nothing
+          }
+          ${distance !== undefined ? html`<span class="distance">${this._distance(distance)}</span>` : nothing}
+          ${
+            free && this._config.navigate !== false
+              ? html`<a
+                  class="navigate"
+                  href=${navUrl(station, this._config.map_provider)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ha-icon .icon=${'mdi:navigation-variant'}></ha-icon>${localize(this.hass, 'card.navigate')}
+                </a>`
+              : nothing
+          }
+        </div>
         ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj)) : this._renderKinds(station)}
       </div>
     `;
   }
 
+  private _distance(km: number): string {
+    return formatDistance(km, this.hass.language, this.hass.config?.unit_system?.length === 'mi');
+  }
+
+  private _renderTile(station: Station, distance?: number): TemplateResult {
+    if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
+    const free = freeCount(station);
+    const changed = this._justChanged(`site:${station.key}`, String(free));
+    const state = [
+      localize(this.hass, 'card.free', { free, total: station.points.length }),
+      distance !== undefined ? this._distance(distance) : '',
+    ];
+    return html`
+      <button
+        class="tile ${free ? 'available' : 'occupied'} ${changed ? 'changed' : ''}"
+        @click=${() => this._openHistory(station)}
+      >
+        <span class="tile-icon"><ha-icon .icon=${'mdi:ev-station'}></ha-icon></span>
+        <span class="tile-info">
+          <span class="name">${station.name}</span>
+          <span class="tile-state">${state.filter(Boolean).join(' · ')}</span>
+        </span>
+      </button>
+    `;
+  }
+
   protected render(): TemplateResult {
     if (!this._config || !this.hass) return html``;
-    const stations = groupStations(this.hass, this._config.entities, this._config.names);
+    const { plugs, min_power } = this._config;
+    // Filtered points are left out entirely, so the counts and the trend cover only what fits the car.
+    const entities = this._config.entities.filter(
+      (id) => !this.hass.states[id] || pointMatches(this.hass.states[id], plugs, min_power),
+    );
+    const stations = groupStations(this.hass, entities, this._config.names);
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
     const shown = arrangeStations(stations, origin, this._config);
+    const tile = this._config.layout === 'tile';
+    const empty = !this._config.entities.length
+      ? 'card.no_entities'
+      : stations.length
+        ? 'card.none_free'
+        : 'card.none_match';
     return html`
       <ha-card .header=${this._config.title}>
-        <div class="card-content">
+        <div class="card-content ${tile ? 'tiles' : ''}">
           ${
             shown.length
-              ? shown.map(({ station, distance }) => this._renderStation(station, distance))
-              : html`<div class="warning">
-                  ${localize(this.hass, stations.length ? 'card.none_free' : 'card.no_entities')}
-                </div>`
+              ? shown.map(({ station, distance }) =>
+                  tile ? this._renderTile(station, distance) : this._renderStation(station, distance),
+                )
+              : html`<div class="warning">${localize(this.hass, empty)}</div>`
           }
         </div>
+        ${this._renderDialog(stations)}
       </ha-card>
     `;
   }
@@ -670,3 +801,121 @@ if (typeof window !== 'undefined') {
     });
   }
 }
+
+/** Home Assistant's history API, without attributes: only the states are needed. */
+function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
+  return hass.callWS<HistoryStates>({
+    type: 'history/history_during_period',
+    start_time: new Date(Date.now() - periodMs).toISOString(),
+    entity_ids: entityIds,
+    minimal_response: true,
+    no_attributes: true,
+  });
+}
+
+/**
+ * A modal with every point of a site as a timeline coloured by status, over 24 hours or 7 days.
+ * The card and the badge open it; it fires `closed` when the user closes it.
+ */
+export class ChargeSpotHistory extends LitElement {
+  @property({ attribute: false }) public hass!: HomeAssistant;
+  @property({ attribute: false }) public station!: Station;
+  @property({ attribute: false }) public labels: Record<string, string> = {};
+  @state() private _hours = 24;
+  @state() private _history: HistoryStates = {};
+  private _fetches = 0;
+
+  protected firstUpdated(): void {
+    this.shadowRoot!.querySelector('dialog')?.showModal();
+    this._load(24);
+  }
+
+  private async _load(hours: number): Promise<void> {
+    this._hours = hours;
+    this._history = {};
+    const fetch = ++this._fetches;
+    try {
+      const history = await queryHistory(
+        this.hass,
+        this.station.points.map((p) => p.entityId),
+        hours * 3_600_000,
+      );
+      if (fetch === this._fetches) this._history = history;
+    } catch {
+      // Without history the dialog shows the points without lanes.
+    }
+  }
+
+  protected render(): TemplateResult | typeof nothing {
+    const { station } = this;
+    if (!station || !this.hass) return nothing;
+    const period = this._hours * 3_600_000;
+    const end = Date.now();
+    const start = end - period;
+    const lang = this.hass.language;
+    const time = new Intl.DateTimeFormat(
+      lang,
+      this._hours > 24
+        ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
+        : { hour: '2-digit', minute: '2-digit' },
+    );
+    const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
+    return html`
+      <dialog
+        aria-label=${station.name}
+        @close=${() => this.dispatchEvent(new Event('closed'))}
+        @click=${(ev: Event) => ev.target === ev.currentTarget && (ev.currentTarget as HTMLDialogElement).close()}
+      >
+        <div class="dialog-head">
+          <span class="dialog-title">${station.name}</span>
+          ${[24, 168].map(
+            (hours) =>
+              html`<button class="period ${hours === this._hours ? 'active' : ''}" @click=${() => this._load(hours)}>
+                ${localize(this.hass, hours === 24 ? 'card.period_day' : 'card.period_week')}
+              </button>`,
+          )}
+          <button class="close" aria-label=${localize(this.hass, 'card.close')} @click=${close}>
+            <ha-icon .icon=${'mdi:close'}></ha-icon>
+          </button>
+        </div>
+        ${station.points.map(({ entityId, stateObj }) => {
+          const segments = statusSegments(this._history[entityId], start, end);
+          const { total, longest } = occupiedStats(segments);
+          const id = evseId(this.hass, entityId, stateObj);
+          const name = this.labels[entityId] ?? (stateObj ? describePoint(stateObj, lang).label : entityId);
+          return html`
+            <div class="lane">
+              <span class="lane-name">${[name, id && splitEvseId(id)[1]].filter(Boolean).join(' · ')}</span>
+              <span class="lane-stats">
+                ${
+                  total
+                    ? localize(this.hass, 'card.occupied_total', {
+                        total: formatDuration(total, lang),
+                        longest: formatDuration(longest, lang),
+                      })
+                    : localize(this.hass, 'card.never_occupied')
+                }
+              </span>
+              <svg class="timeline" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label=${name}>
+                ${segments.map(
+                  (s) =>
+                    svg`<rect class=${s.status} x=${((s.from - start) / period) * 1000} y="0"
+                      width=${((s.to - s.from) / period) * 1000} height="10">
+                      <title>${time.format(s.from)}–${time.format(s.to)}: ${localize(this.hass, `card.status.${s.status}`)}</title>
+                    </rect>`,
+                )}
+              </svg>
+            </div>
+          `;
+        })}
+        <div class="axis"><span>${time.format(start)}</span><span>${localize(this.hass, 'card.now')}</span></div>
+      </dialog>
+    `;
+  }
+
+  static styles = css`
+    ${unsafeCSS(historyStyles)}
+  `;
+}
+
+if (!customElements.get('chargespot-history')) customElements.define('chargespot-history', ChargeSpotHistory);
