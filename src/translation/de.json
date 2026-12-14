@@ -19,7 +19,6 @@
     "entities": "Ladepunkte",
     "collapsed": "Standorte zugeklappt starten",
     "map_provider": "Karten-App für Adressen",
-    "names": "Standortnamen (Originalname: neuer Name)",
     "map_providers": {
       "google": "Google Maps",
       "apple": "Apple Maps",
@@ -29,6 +28,8 @@
     "points": "{count} Ladepunkte",
     "point": "{count} Ladepunkt",
     "trend": "Verlauf der freien Punkte anzeigen",
-    "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)"
+    "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)",
+    "single_points": "Einzelne Ladepunkte",
+    "point_labels": "Ladepunkte benennen"
   }
 }

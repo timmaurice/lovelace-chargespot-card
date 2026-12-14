@@ -123,7 +123,9 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
       const raw = device?.name || attrs.friendly_name || entityId;
       // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
       const shown = device?.name_by_user || cleanSiteName(raw);
-      const name = names[raw] ?? names[shown] ?? shown;
+      // The editor keys names by site (its address, unique even when two sites share a name);
+      // YAML written by hand may use the name shown or the provider's raw name.
+      const name = names[key] ?? names[shown] ?? names[raw] ?? shown;
       const position = (v: unknown) => (typeof v === 'number' ? v : undefined);
       stations.set(key, {
         key,
@@ -427,6 +429,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       return html`<div class="warning">${localize(this.hass, 'card.entity_not_found', { entity: entityId })}</div>`;
     }
     const { label, icon, power } = describePoint(stateObj, this.hass.language);
+    const custom = this._config.labels?.[entityId];
     const status = availability(stateObj.state);
     const id = evseId(this.hass, entityId, stateObj);
     let since = '';
@@ -444,8 +447,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       <button class="point" @click=${() => this._moreInfo(entityId)}>
         <ha-icon class="plug ${status}" .icon=${icon}></ha-icon>
         <span class="info">
-          <span class="plugs">${label}</span>
-          ${power ? html`<span class="power">${power}</span>` : nothing}
+          <span class="plugs">${custom ?? label}</span>
+          ${custom || power ? html`<span class="power">${[custom ? label : '', power].filter(Boolean).join(' · ')}</span>` : nothing}
           ${id ? html`<span class="evse-id">${splitEvseId(id)[0]}<strong>${splitEvseId(id)[1]}</strong></span>` : nothing}
         </span>
         <span class="state">
@@ -464,15 +467,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       (kind) => html`
         <div class="kind">
           <ha-icon class="plug ${kind.free ? 'available' : 'occupied'}" .icon=${kind.icon}></ha-icon>
-          <span class="info">
-            <span class="plugs">${kind.label}</span>
-            ${kind.power ? html`<span class="power">${kind.power}</span>` : nothing}
-          </span>
+          <span class="kind-label"
+            >${kind.label}${kind.power ? html`<span class="power"> · ${kind.power}</span>` : nothing}</span
+          >
           ${
             counted
-              ? html`<span class="status ${kind.free ? 'available' : 'occupied'}">
-                  ${localize(this.hass, 'card.free', { free: kind.free, total: kind.total })}
-                </span>`
+              ? html`<span class="kind-count ${kind.free ? 'available' : 'occupied'}"
+                  >${localize(this.hass, 'card.free', { free: kind.free, total: kind.total })}</span
+                >`
               : nothing
           }
         </div>

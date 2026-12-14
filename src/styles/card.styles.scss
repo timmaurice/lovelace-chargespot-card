@@ -103,8 +103,21 @@
 .kind {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 8px;
+  padding: 1px 0;
+  margin-inline-start: 28px;
+  font-size: 0.9em;
+  --mdc-icon-size: 18px;
+}
+
+.kind-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.kind-count {
+  font-size: 0.9em;
+  font-weight: 500;
 }
 
 .info {
@@ -141,7 +154,8 @@
 }
 
 @each $status in available, occupied, out_of_order, unknown, no_data {
-  .plug.#{$status} {
+  .plug.#{$status},
+  .kind-count.#{$status} {
     color: var(--cs-#{$status});
   }
   .status.#{$status},

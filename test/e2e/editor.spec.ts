@@ -42,14 +42,14 @@ test('picks a whole site with one tick', async ({ page }) => {
   await expect(page.locator('chargespot-card').locator('ha-card')).toBeVisible({ timeout: 60_000 });
   await mountEditor(page, ALEX);
 
-  const europa = page.locator('#e2e-editor').getByRole('checkbox', { name: 'E2E Europaplatz (2 charging points)' });
-  const alex = page.locator('#e2e-editor').getByRole('checkbox', { name: 'E2E Alexanderplatz (3 charging points)' });
-  await expect(alex).toBeChecked({ timeout: 30_000 });
-  await expect(europa).not.toBeChecked();
+  const row = (name: string) => page.locator('#e2e-editor .site').filter({ hasText: name });
+  const alex = row('E2E Alexanderplatz (3 charging points)').locator('ha-checkbox');
+  const europa = row('E2E Europaplatz (2 charging points)').locator('ha-checkbox');
+  await expect(alex).toHaveJSProperty('checked', true, { timeout: 30_000 });
+  await expect(europa).toHaveJSProperty('checked', false);
 
-  // ha-checkbox's own control sits on top of the input, so click the label as a person would.
+  // The label of a site not picked yet ticks it, as the checkbox does.
   await page.locator('#e2e-editor').getByText('E2E Europaplatz (2 charging points)').click();
-  await expect(europa).toBeChecked();
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { lastConfig?: { entities: string[] } }).lastConfig?.entities),

@@ -9,12 +9,13 @@ import {
   freeTimeline,
   groupStations,
   mapUrl,
+  type Station,
   slotAverages,
   splitEvseId,
   summarizeKinds,
   maxPowerKw,
 } from '../src/chargespot-card';
-import { applySites, ChargeSpotCardEditor, knownSites } from '../src/editor';
+import { applySites, ChargeSpotCardEditor, knownSites, orderBySites, pickedSites } from '../src/editor';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
 const site = { address: 'Alexanderplatz 1', postal_code: '10178', city: 'Berlin' };
@@ -275,6 +276,12 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelector('.since')?.textContent).toBe('seit 6 Std.');
   });
 
+  it('shows an own point label first and moves the plugs to the second line', async () => {
+    const root = await render({ entities: ['sensor.a'], labels: { 'sensor.a': 'Left' } });
+    expect(root.querySelector('.point .plugs')?.textContent).toBe('Left');
+    expect(root.querySelector('.point .power')?.textContent).toBe('Type 2 · 22 kW AC');
+  });
+
   it('says "no data" when the integration has no answer', async () => {
     hass.states['sensor.d'] = point('sensor.d', 'unavailable');
     const root = await render({ entities: ['sensor.d'] });
@@ -327,8 +334,8 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelectorAll('.point')).toHaveLength(0);
     expect(header.getAttribute('aria-expanded')).toBe('false');
     expect([...root.querySelectorAll('.kind')].map((k) => k.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-      'Type 2 22 kW AC 1 von 1 frei',
-      'CCS · CHAdeMO 150 kW DC 0 von 1 frei',
+      'Type 2 · 22 kW AC 1 von 1 frei',
+      'CCS · CHAdeMO · 150 kW DC 0 von 1 frei',
     ]);
     const single = await render({ entities: ['sensor.c'], collapsed: true });
     expect(single.querySelector('.kind .status')).toBeNull();
@@ -375,16 +382,19 @@ describe('ChargeSpotCardEditor', () => {
 
   const site = 'Alexanderplatz 1, 10178 Berlin';
 
-  function change(entities: string[], value: Record<string, unknown>): unknown {
+  function editorFor(entities: string[]) {
     const editor = new ChargeSpotCardEditor();
     editor.hass = hass;
     editor.setConfig({ type: 'custom:chargespot-card', entities });
     let config: unknown;
     editor.addEventListener('config-changed', (e) => (config = (e as CustomEvent).detail.config));
-    (editor as unknown as { _valueChanged(e: unknown): void })._valueChanged({
-      detail: { value: { type: 'custom:chargespot-card', ...value } },
-    });
-    return config;
+    return { editor: editor as unknown as Record<string, (...args: unknown[]) => void>, config: () => config };
+  }
+
+  function change(entities: string[], value: Record<string, unknown>): unknown {
+    const { editor, config } = editorFor(entities);
+    editor._update(value);
+    return config();
   }
 
   it('drops an empty title and default trend settings, and keeps the entity list', () => {
@@ -410,9 +420,37 @@ describe('ChargeSpotCardEditor', () => {
     const sites = knownSites(hass);
     expect(applySites(['sensor.c'], sites, [], [site])).toEqual(['sensor.c', 'sensor.a', 'sensor.b']);
     expect(applySites(['sensor.c', 'sensor.a', 'sensor.b'], sites, [site], [])).toEqual(['sensor.c']);
-    expect(change(['sensor.c'], { entities: ['sensor.c'], sites: [site] })).toEqual({
-      type: 'custom:chargespot-card',
-      entities: ['sensor.c', 'sensor.a', 'sensor.b'],
-    });
+    const { editor, config } = editorFor(['sensor.c']);
+    editor._toggleSite(sites, sites[0], true);
+    expect(config()).toEqual({ type: 'custom:chargespot-card', entities: ['sensor.c', 'sensor.a', 'sensor.b'] });
+  });
+
+  it('reorders the entity list by dragged sites, keeping the points of a site together', () => {
+    const fake = (key: string, ...ids: string[]) =>
+      ({ key, name: key, points: ids.map((entityId) => ({ entityId })) }) as unknown as Station;
+    const north = fake('north', 'sensor.n1', 'sensor.n2');
+    const south = fake('south', 'sensor.s1');
+    const entities = ['sensor.n2', 'sensor.s1', 'sensor.n1', 'sensor.loose'];
+    expect(pickedSites([south, north], entities).map((s) => s.key)).toEqual(['north', 'south']);
+    expect(orderBySites(entities, [south, north])).toEqual(['sensor.s1', 'sensor.n2', 'sensor.n1', 'sensor.loose']);
+  });
+
+  it('keys a site name by the site, so two sites with the same name stay apart, and drops it when cleared', () => {
+    const [alex] = knownSites(hass);
+    const { editor, config } = editorFor(['sensor.a']);
+    editor._rename(alex, 'Office');
+    expect(config()).toMatchObject({ names: { [site]: 'Office' } });
+    expect(groupStations(hass, ['sensor.a'], { [site]: 'Office' })[0].name).toBe('Office');
+    editor._rename(alex, '');
+    expect(config()).not.toHaveProperty('names');
+  });
+
+  it('writes point labels per site and drops cleared ones without touching other sites', () => {
+    const [alex] = knownSites(hass);
+    const { editor, config } = editorFor(['sensor.a', 'sensor.b', 'sensor.c']);
+    editor._update({ labels: { 'sensor.a': 'Old', 'sensor.c': 'Elsewhere' } });
+    editor._relabel(alex, { 'sensor.a': '', 'sensor.b': 'Right' });
+    expect(config()).toMatchObject({ labels: { 'sensor.b': 'Right', 'sensor.c': 'Elsewhere' } });
+    expect((config() as { labels: object }).labels).not.toHaveProperty('sensor.a');
   });
 });

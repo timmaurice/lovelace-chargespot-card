@@ -19,7 +19,6 @@
     "entities": "Charging points",
     "collapsed": "Start sites collapsed",
     "map_provider": "Maps app for addresses",
-    "names": "Site names (original name: new name)",
     "map_providers": {
       "google": "Google Maps",
       "apple": "Apple Maps",
@@ -29,6 +28,8 @@
     "points": "{count} charging points",
     "point": "{count} charging point",
     "trend": "Show free-count trend",
-    "trend_hours": "Trend and history period (hours)"
+    "trend_hours": "Trend and history period (hours)",
+    "single_points": "Single charging points",
+    "point_labels": "Name charging points"
   }
 }

@@ -59,8 +59,10 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   entities: string[];
   /** Sites start folded to their header; a tap on the header unfolds them. */
   collapsed?: boolean;
-  /** Site names to show instead of the provider's, keyed by the provider's name (raw or as the card shows it). */
+  /** Site names to show instead of the provider's, keyed by the site's address (as the editor writes them), or by its name. */
   names?: Record<string, string>;
+  /** Own names for single points, keyed by entity id, e.g. "Left"; the plugs move to the second line. */
+  labels?: Record<string, string>;
   map_provider?: 'google' | 'apple' | 'waze';
   /** false hides the free-count trend; the history is still read for the occupied-since times. */
   trend?: boolean;

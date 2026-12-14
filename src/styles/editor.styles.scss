@@ -1,0 +1,45 @@
+h3 {
+  margin: 24px 0 4px;
+  font-size: 1em;
+  font-weight: 500;
+}
+.site {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+}
+.handle {
+  cursor: grab;
+  color: var(--secondary-text-color);
+}
+.name {
+  flex: 1;
+}
+.label {
+  cursor: pointer;
+}
+ha-expansion-panel {
+  margin-top: 16px;
+}
+.labels-toggle {
+  all: unset;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 50%;
+  color: var(--secondary-text-color);
+}
+
+.labels-toggle[aria-expanded='true'],
+.labels-toggle:hover {
+  color: var(--primary-color);
+}
+
+.labels-toggle:focus-visible {
+  outline: 2px solid var(--primary-color);
+}
+
+.points {
+  display: block;
+  margin: 0 40px 12px 76px;
+}
