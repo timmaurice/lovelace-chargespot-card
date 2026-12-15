@@ -1,0 +1,44 @@
+name: Upstream
+
+# Weekly: have the integrations the card reads changed? Opens (or updates) one issue when one has a new version
+# or lost a name the card relies on; see scripts/check-upstream.sh and test/upstream.json.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check integrations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          scripts/check-upstream.sh > report.md
+          code=$?
+          set -e
+          cat report.md
+          [ $code = 0 ] && exit 0
+          [ $code = 3 ] || exit $code
+          title='Integration updates to check'
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$title" --body-file report.md
+          fi
