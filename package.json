@@ -1,6 +1,6 @@
 {
   "name": "chargespot-card",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A Lovelace card that shows the live availability of public EV charging stations.",
   "homepage": "https://github.com/timmaurice/lovelace-chargespot-card#readme",
   "bugs": {
