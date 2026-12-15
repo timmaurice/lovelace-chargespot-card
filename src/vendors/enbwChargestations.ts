@@ -19,6 +19,15 @@ export const enbwChargestations: Vendor = {
     Array.isArray(plugTypeName) && Array.isArray(maxPowerInKw)
       ? plugTypeName.map((name, i) => connectorFromName(name, maxPowerInKw[i]))
       : undefined,
+  // The station's operator sensor ("Berliner Stadtwerke GmbH"); its device name is only the address.
+  operator: (hass, entityId) => {
+    const deviceId = hass.entities?.[entityId]?.device_id;
+    const sensor =
+      deviceId &&
+      Object.values(hass.entities ?? {}).find((e) => e.device_id === deviceId && e.translation_key === 'operator');
+    const state = sensor ? hass.states[sensor.entity_id]?.state : undefined;
+    return state && state !== 'unknown' && state !== 'unavailable' ? state : undefined;
+  },
   details: (hass, entityId) => {
     const deviceId = hass.entities?.[entityId]?.device_id;
     const tracker =

@@ -9,6 +9,7 @@ export interface HassDevice {
   id: string;
   name: string;
   name_by_user?: string;
+  manufacturer?: string;
   identifiers?: [string, string][];
 }
 
@@ -118,6 +119,8 @@ export interface Vendor {
   details?: (hass: HomeAssistant, entityId: string) => HassEntity['attributes'] | undefined;
   /** Tidies a site name the integration sends. */
   siteName?: (name: string) => string;
+  /** The site's operator, as a better title than an address-only site name. */
+  operator?: (hass: HomeAssistant, entityId: string) => string | undefined;
 }
 
 export interface Connector {

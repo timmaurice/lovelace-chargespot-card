@@ -28,6 +28,7 @@ import {
   supportedSensors,
   knownSites,
   queryHistory,
+  operatorName,
 } from '../src/utils';
 import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
 import { ChargeSpotBadge } from '../src/chargespot-badge';
@@ -295,6 +296,19 @@ describe('EnBW (kegelmeier/ha-enbw)', () => {
     expect(evseId(enbw, point2.entity_id, point2)).toBe('DE*ENB*E42*2');
   });
 
+  it('names a site after its operator, with the address below', async () => {
+    const operated = { ...enbw, devices: { e1: { ...enbw.devices.e1, manufacturer: 'Q-Park Germany GmbH' } } };
+    const [site] = groupStations(operated, supportedSensors(operated));
+    expect(site.name).toBe('Q-Park Germany');
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: [point1.entity_id, point2.entity_id] });
+    card.hass = operated;
+    document.body.append(card);
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('.address')?.textContent).toBe('Europaplatz 1, 10557 Berlin');
+    card.remove();
+  });
+
   it('takes the time since the change from the operator, and shows the address only once', async () => {
     const card = document.createElement('chargespot-card') as ChargeSpotCard;
     card.setConfig({ type: 'custom:chargespot-card', entities: [point1.entity_id, point2.entity_id] });
@@ -361,6 +375,17 @@ describe('EnBW Charge Stations (mKenfenheuer/enbw_chargestations)', () => {
     expect(evseId(station, broken.entity_id, site.points[1].stateObj)).toBe('DE*ENB*E42*2');
     expect(describePoint(free, 'de')).toMatchObject({ label: 'CCS · CHAdeMO', power: '150 kW DC' });
     expect(describePoint(broken, 'de')).toMatchObject({ label: 'Type 2', power: '22 kW AC' });
+  });
+
+  it('names a site after its operator sensor, tidied, and falls back to the address while it has none', () => {
+    const withOperator = (state: string): HomeAssistant => ({
+      ...station,
+      states: { ...station.states, 'sensor.hbf_operator': point('sensor.hbf_operator', state) },
+      entities: { ...station.entities, 'sensor.hbf_operator': entity('sensor.hbf_operator', 'operator') },
+    });
+    const name = (h: HomeAssistant) => groupStations(h, supportedSensors(h))[0].name;
+    expect(name(withOperator('GreenFlux Assets B.V. - (Niederlande)'))).toBe('GreenFlux Assets');
+    expect(name(withOperator('unknown'))).toBe('Europaplatz 1, 10557 Berlin');
   });
 
   it('reads the on and off the recorder keeps as occupied and free', async () => {
@@ -1260,7 +1285,7 @@ describe('ChargeSpotBadgeEditor', () => {
       schema: { name: string; selector: { select?: { options: { value: string; label: string }[] } } }[];
     };
     expect(form.schema[0].selector.select!.options).toEqual([
-      { value: 'sensor.a', label: 'Alexanderplatz Berlin (2 Ladepunkte)' },
+      { value: 'sensor.a', label: 'Alexanderplatz Berlin, Alexanderplatz 1, 10178 Berlin (2 Ladepunkte)' },
     ]);
     expect(form.data.entity).toBe('sensor.a');
     form.dispatchEvent(
@@ -1282,6 +1307,28 @@ describe('localize', () => {
       '2 von 3 frei',
       '2 of 3 free',
       '2 of 3 free',
+    ]);
+  });
+});
+
+describe('operatorName', () => {
+  it('drops legal forms and country notes, and leaves other names alone', () => {
+    expect(
+      [
+        'Berliner Stadtwerke GmbH',
+        'EDEKA Versorgungsgesellschaft mbH',
+        'EnBW mobility+ AG & Co. KG',
+        'Endesa',
+        'Iberdrola, S.A.',
+        '',
+      ].map(operatorName),
+    ).toEqual([
+      'Berliner Stadtwerke',
+      'EDEKA Versorgungsgesellschaft',
+      'EnBW mobility+',
+      'Endesa',
+      'Iberdrola',
+      undefined,
     ]);
   });
 });

@@ -139,6 +139,21 @@ export function cleanSiteName(name: string): string {
   return VENDORS.reduce((n, v) => v.siteName?.(n) ?? n, name).trim() || name;
 }
 
+/**
+ * An operator's name without its legal form or country note: "Berliner Stadtwerke GmbH" → "Berliner Stadtwerke",
+ * "GreenFlux Assets B.V. - (Niederlande)" → "GreenFlux Assets".
+ */
+export function operatorName(name: string | undefined): string | undefined {
+  const tidy = name
+    ?.replace(/\s*-\s*\([^()]*\)$/, '')
+    .replace(
+      /[\s,]+((GmbH|AG) & Co\.? KG|GmbH|mbH|AG|SE|KG|B\.V\.|N\.V\.|S\.A\.|S\.L\.U?\.|S\.p\.A\.|Ltd\.?|Inc\.?|LLC)$/i,
+      '',
+    )
+    .trim();
+  return tidy || undefined;
+}
+
 /** A link that opens the site in the chosen maps app, by coordinates when known, else by address. */
 export function mapUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
   const { latitude: lat, longitude: lon } = station;
@@ -200,7 +215,8 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
       const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
       const raw = device?.name || attrs.friendly_name || entityId;
       // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
-      const shown = device?.name_by_user || cleanSiteName(raw);
+      const operator = operatorName(vendorOf(hass, entityId)?.operator?.(hass, entityId));
+      const shown = device?.name_by_user || operator || cleanSiteName(raw);
       // Own names are keyed by the site's address, which stays unique when two sites share a name.
       const name = names[key] ?? shown;
       const position = (v: unknown) => (typeof v === 'number' ? v : undefined);

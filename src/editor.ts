@@ -3,7 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import { ChargeSpotCardConfig, HomeAssistant, LovelaceCardEditor } from './types.js';
 import { localize } from './localize';
 import styles from './styles/editor.styles.scss';
-import { describePoint, evseId, knownSites, PLUG_LABELS, pointState, Station } from './utils';
+import { cleanSiteName, describePoint, evseId, knownSites, PLUG_LABELS, pointState, Station } from './utils';
 import type { ChargeSpotBadgeConfig } from './chargespot-badge';
 
 const EDITOR_ELEMENT_NAME = 'chargespot-card-editor';
@@ -14,7 +14,10 @@ const LAYOUTS = ['list', 'tile'] as const;
 /** "Name (2 charging points)", as the site lists show a site. */
 function siteLabel(hass: HomeAssistant, site: Station): string {
   const count = site.points.length;
-  return `${site.name} (${localize(hass, count === 1 ? 'editor.point' : 'editor.points', { count })})`;
+  // An operator's name alone does not tell two of its sites apart.
+  const address = cleanSiteName(site.address);
+  const name = site.address && address !== site.name ? `${site.name}, ${address}` : site.name;
+  return `${name} (${localize(hass, count === 1 ? 'editor.point' : 'editor.points', { count })})`;
 }
 
 /** The sites with at least one picked point, in the order the card shows them. */

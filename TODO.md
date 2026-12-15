@@ -21,12 +21,12 @@ As of: 2026-12-15
 ## Later
 
 - [ ] Austria (ladestellen.at): check with live data, then drop the beta in the README. Needs a personal ladestellen.at API key (domain `homeassistant.local`), which is only given to people with an Austrian address; help wanted in [#3](https://github.com/timmaurice/lovelace-chargespot-card/issues/3).
-- [ ] EnBW Charge Stations (mKenfenheuer, beta): checked live with two own entries (2026-12-15), status, plugs and EVSE IDs are right. Open: decide whether "occupied for" without `state.updatedAt` and a history of on/off only are good enough for supported.
 - [ ] ChargePoint (mbillow, beta): check with live data. ChargePoint no longer lets new users in Europe sign up; help wanted in [#2](https://github.com/timmaurice/lovelace-chargespot-card/issues/2).
 - [ ] More providers: add a file in `src/vendors/` and list it in `src/vendors/index.ts`; code several share goes to `src/vendors/shared/`. Charge-Station-Map brings its own card, not worth it.
 
 ## Done
 
+- EnBW Charge Stations (mKenfenheuer) supported: a replay of real API answers matched ha-enbw on 22 of 22 points, and two live entries are right. Its limits (no operator change time, history of on/off only) are in the README.
 - Logo (`icon.png`) for the App Store page; GitHub description and topics name all providers.
 - Spanish, Dutch, French and Italian; Spain shown for chargecloud and EnBW (both checked live in Madrid and Barcelona).
 - Warnings about missing entities wrap inside the card instead of running past its edge.

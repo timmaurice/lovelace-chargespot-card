@@ -374,14 +374,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           </span>
           <div class="address-row">
             ${
-              // EnBW names a site by its address: no need to show it twice.
+              // A site named by its address (EnBW without an operator) needs no second address line.
               station.address && cleanSiteName(station.address) !== station.name
                 ? html`<a
                     class="address"
                     href=${mapUrl(station, this._config.map_provider)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    >${station.address}</a
+                    >${cleanSiteName(station.address)}</a
                   >`
                 : nothing
             }
