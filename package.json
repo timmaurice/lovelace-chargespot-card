@@ -1,7 +1,7 @@
 {
   "name": "chargespot-card",
   "version": "0.2.0",
-  "description": "A Lovelace card that shows the live availability of public EV charging stations.",
+  "description": "Lovelace card and badge for the live availability of public EV charging points, from chargecloud, EnBW, Public EV Chargers (OCPDB), ich-tanke-strom.ch, ladestellen.at and ChargePoint.",
   "homepage": "https://github.com/timmaurice/lovelace-chargespot-card#readme",
   "bugs": {
     "url": "https://github.com/timmaurice/lovelace-chargespot-card/issues"

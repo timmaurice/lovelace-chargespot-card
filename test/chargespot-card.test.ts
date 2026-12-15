@@ -27,9 +27,11 @@ import {
   maxPowerKw,
   supportedSensors,
   knownSites,
+  queryHistory,
 } from '../src/utils';
 import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
 import { ChargeSpotBadge } from '../src/chargespot-badge';
+import { localize } from '../src/localize';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
 const site = { address: 'Alexanderplatz 1', postal_code: '10178', city: 'Berlin' };
@@ -304,6 +306,136 @@ describe('EnBW (kegelmeier/ha-enbw)', () => {
     expect(root.querySelector('.since')?.textContent).toBe('5 Std.');
     expect(root.querySelector('.address')).toBeNull();
     card.remove();
+  });
+});
+
+describe('EnBW Charge Stations (mKenfenheuer/enbw_chargestations)', () => {
+  // One binary sensor per point, on while occupied or out of order; the operator's status is an attribute.
+  const address = 'Europaplatz 1, 10557 Berlin, DE';
+  const free = point('binary_sensor.hbf_charge_point_1', 'off', {
+    evseId: 'DE*ENB*E42*1',
+    plugTypeName: ['CCS (Typ 2)', 'CHAdeMO'],
+    maxPowerInKw: [150, 50],
+    address,
+    state: 'AVAILABLE',
+  });
+  const broken = point('binary_sensor.hbf_charge_point_2', 'on', {
+    evseId: 'DE*ENB*E42*2',
+    plugTypeName: ['Typ 2'],
+    maxPowerInKw: [22],
+    address,
+    state: 'OUT_OF_SERVICE',
+  });
+  const entity = (entity_id: string, translation_key?: string) => ({
+    entity_id,
+    device_id: 'm1',
+    platform: 'enbw_chargestations',
+    translation_key,
+  });
+  const station: HomeAssistant = {
+    ...hass,
+    states: {
+      [free.entity_id]: free,
+      [broken.entity_id]: broken,
+      'binary_sensor.hbf_charge_station': point('binary_sensor.hbf_charge_station', 'on', { address }),
+      'device_tracker.hbf_location': point('device_tracker.hbf_location', 'not_home', {
+        latitude: 52.525,
+        longitude: 13.369,
+      }),
+    },
+    entities: {
+      [free.entity_id]: entity(free.entity_id, 'charge_point'),
+      [broken.entity_id]: entity(broken.entity_id, 'charge_point'),
+      'binary_sensor.hbf_charge_station': entity('binary_sensor.hbf_charge_station', 'charge_station'),
+      'device_tracker.hbf_location': entity('device_tracker.hbf_location', 'location'),
+    },
+    devices: { m1: { id: 'm1', name: address, identifiers: [['enbw_chargestations', 'enbw_station_42']] } },
+  };
+
+  it('takes the charge point binary sensors, with the status, EVSE ID and position the card needs', () => {
+    expect(supportedSensors(station)).toEqual([free.entity_id, broken.entity_id]);
+    const [site] = groupStations(station, supportedSensors(station));
+    expect(site).toMatchObject({ name: 'Europaplatz 1, 10557 Berlin', latitude: 52.525, longitude: 13.369 });
+    expect(site.points.map((p) => p.stateObj?.state)).toEqual(['AVAILABLE', 'OUT_OF_SERVICE']);
+    expect(freeCount(site)).toBe(1);
+    expect(evseId(station, broken.entity_id, site.points[1].stateObj)).toBe('DE*ENB*E42*2');
+    expect(describePoint(free, 'de')).toMatchObject({ label: 'CCS · CHAdeMO', power: '150 kW DC' });
+    expect(describePoint(broken, 'de')).toMatchObject({ label: 'Type 2', power: '22 kW AC' });
+  });
+
+  it('reads the on and off the recorder keeps as occupied and free', async () => {
+    const history = {
+      [free.entity_id]: [
+        { s: 'on', lu: 1 },
+        { s: 'off', lu: 2 },
+      ],
+    };
+    const answer = await queryHistory({ ...station, callWS: async <T>() => history as T }, [free.entity_id], hour);
+    expect(answer[free.entity_id].map((e) => availability(e.s))).toEqual(['occupied', 'available']);
+  });
+});
+
+describe('ChargePoint (mbillow/ha-chargepoint)', () => {
+  // One binary sensor per port, on while free; the raw status is an attribute, the address sits on the station.
+  const port = (n: number, on: boolean, attributes: Record<string, unknown>) =>
+    point(`binary_sensor.market_st_1_port_${n}_j1772`, on ? 'on' : 'off', attributes);
+  const j1772 = port(2, true, { status: 'available', level: 'L2', connectors: ['J1772'], max_power_kw: 6.6 });
+  const fast = port(1, false, { status: 'in_use', level: 'DC', connectors: ['CCS1', 'NACS'], max_power_kw: 62.5 });
+  const broken = port(3, false, { status: 'maintenance_required', level: 'L2', connectors: ['J1772'] });
+  const ports = [j1772, fast, broken];
+  const entity = (entity_id: string, translation_key: string) => ({
+    entity_id,
+    device_id: 'c1',
+    platform: 'chargepoint',
+    translation_key,
+  });
+  const station: HomeAssistant = {
+    ...hass,
+    states: {
+      ...Object.fromEntries(ports.map((p) => [p.entity_id, p])),
+      'binary_sensor.market_st_1_available': point('binary_sensor.market_st_1_available', 'on', {
+        address: '1 Market St, San Francisco, CA',
+        available_ports: 1,
+      }),
+    },
+    entities: {
+      ...Object.fromEntries(ports.map((p) => [p.entity_id, entity(p.entity_id, 'public_port')])),
+      'binary_sensor.market_st_1_available': entity('binary_sensor.market_st_1_available', 'public_station'),
+    },
+    devices: {
+      c1: {
+        id: 'c1',
+        name: 'MARKET ST 1 (1 Market St, San Francisco)',
+        identifiers: [['chargepoint', 'public_123456']],
+      },
+    },
+  };
+
+  it("takes the port sensors, ordered by port, with their status and the station's address", () => {
+    expect(supportedSensors(station)).toEqual(ports.map((p) => p.entity_id));
+    const [site] = groupStations(station, supportedSensors(station));
+    expect(site).toMatchObject({ name: 'MARKET ST 1', address: '1 Market St, San Francisco, CA' });
+    expect(site.points.map((p) => [p.stateObj?.attributes.evse_id, availability(p.stateObj?.state)])).toEqual([
+      ['123456*1', 'occupied'],
+      ['123456*2', 'available'],
+      ['123456*3', 'out_of_order'],
+    ]);
+  });
+
+  it("names US plugs, with DC from the port's level", () => {
+    expect(describePoint(fast, 'en')).toMatchObject({ label: 'CCS1 · Tesla', power: '62.5 kW DC' });
+    expect(describePoint(j1772, 'en')).toMatchObject({ label: 'Type 1', power: '6.6 kW AC' });
+  });
+
+  it('reads on as free and off as occupied in the history', async () => {
+    const history = {
+      [j1772.entity_id]: [
+        { s: 'off', lu: 1 },
+        { s: 'on', lu: 2 },
+      ],
+    };
+    const answer = await queryHistory({ ...station, callWS: async <T>() => history as T }, [j1772.entity_id], hour);
+    expect(answer[j1772.entity_id].map((e) => availability(e.s))).toEqual(['occupied', 'available']);
   });
 });
 
@@ -1136,5 +1268,20 @@ describe('ChargeSpotBadgeEditor', () => {
     );
     expect(config).toEqual({ type: 'custom:chargespot-badge', entity: 'sensor.a' });
     editor.remove();
+  });
+});
+
+describe('localize', () => {
+  it('speaks the languages of the countries the integrations cover, by region too, else English', () => {
+    const say = (language: string) => localize({ ...hass, language }, 'card.free', { free: 2, total: 3 });
+    expect(['nl', 'es', 'fr-CH', 'it', 'de-AT', 'en-US', 'pt'].map(say)).toEqual([
+      '2 van 3 vrij',
+      '2 de 3 libres',
+      '2 sur 3 libres',
+      '2 di 3 liberi',
+      '2 von 3 frei',
+      '2 of 3 free',
+      '2 of 3 free',
+    ]);
   });
 });

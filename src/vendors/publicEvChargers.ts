@@ -12,7 +12,7 @@ export const publicEvChargers: Vendor = {
   statuses: { OUT_OF_ORDER: 'out_of_order' },
   // Connectors in OCPI form, but with the power as `max_power_kw`.
   connectors: ({ connectors }) =>
-    Array.isArray(connectors) && connectors.some((c) => c && 'max_power_kw' in c)
+    Array.isArray(connectors) && connectors.some((c) => c && typeof c === 'object' && 'max_power_kw' in c)
       ? connectors.map((c): Connector => ({ ...c, max_power: c.max_power_kw ?? undefined }))
       : undefined,
   changedAt: ({ status_last_updated }) => (typeof status_last_updated === 'string' ? status_last_updated : undefined),

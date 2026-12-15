@@ -1,0 +1,65 @@
+{
+  "card": {
+    "free": "{free} sur {total} libres",
+    "entity_not_found": "Entité introuvable : {entity}",
+    "no_entities": "Ajoutez un point de recharge dans l'éditeur de carte.",
+    "status": {
+      "available": "Disponible",
+      "occupied": "Occupé",
+      "out_of_order": "Hors service",
+      "unknown": "Inconnu",
+      "no_data": "Pas de données"
+    },
+    "just_freed": "tout juste libre",
+    "since": "depuis {duration}",
+    "trend": "Points libres en moyenne sur les dernières {hours} h",
+    "trend_slot": "{from}–{to} : {free} sur {total} libres en moyenne",
+    "none_free": "Aucun site n'a de point de recharge libre en ce moment.",
+    "navigate": "Itinéraire",
+    "none_match": "Aucun point de recharge ne correspond au filtre de prise et de puissance.",
+    "period_day": "24 h",
+    "period_week": "7 jours",
+    "close": "Fermer",
+    "now": "maintenant",
+    "occupied_total": "occupé {total} · le plus long {longest}",
+    "never_occupied": "jamais occupé"
+  },
+  "editor": {
+    "title": "Titre",
+    "title_summary": "Additionner les points libres de tous les sites dans le titre",
+    "collapsed": "Sites repliés au départ",
+    "map_provider": "Application de cartes pour les adresses et l'itinéraire",
+    "map_providers": {
+      "google": "Google Maps",
+      "apple": "Plans d'Apple",
+      "waze": "Waze"
+    },
+    "sites": "Sites",
+    "points": "{count} points de recharge",
+    "point": "{count} point de recharge",
+    "trend": "Afficher la tendance des points libres",
+    "just_freed_minutes": "Afficher « tout juste libre » après une occupation (minutes, 0 = jamais)",
+    "trend_hours": "Période de la tendance et de l'historique (heures)",
+    "point_labels": "Nommer les points de recharge",
+    "distance_from": "Afficher la distance depuis (zone, personne ou véhicule)",
+    "sort_by_distance": "Site le plus proche en premier",
+    "only_free": "Seulement les sites avec un point libre",
+    "layout": "Disposition",
+    "layouts": {
+      "list": "Liste",
+      "tile": "Tuiles"
+    },
+    "plugs": "Seulement ces prises",
+    "min_power": "Puissance minimale",
+    "remove": "Supprimer",
+    "display": "Affichage",
+    "distance": "Distance",
+    "filter": "Filtre de prise et de puissance",
+    "navigate": "Afficher « Itinéraire » aux sites avec un point libre",
+    "badge": {
+      "entity": "Site",
+      "name": "Nom",
+      "show_name": "Afficher le nom"
+    }
+  }
+}

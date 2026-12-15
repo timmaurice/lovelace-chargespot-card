@@ -1,0 +1,65 @@
+{
+  "card": {
+    "free": "{free} de {total} libres",
+    "entity_not_found": "Entidad no encontrada: {entity}",
+    "no_entities": "Añade un punto de carga en el editor de la tarjeta.",
+    "status": {
+      "available": "Libre",
+      "occupied": "Ocupado",
+      "out_of_order": "Fuera de servicio",
+      "unknown": "Desconocido",
+      "no_data": "Sin datos"
+    },
+    "just_freed": "recién liberado",
+    "since": "desde hace {duration}",
+    "trend": "Puntos libres de media en las últimas {hours} h",
+    "trend_slot": "{from}–{to}: {free} de {total} libres de media",
+    "none_free": "Ahora mismo ningún emplazamiento tiene un punto de carga libre.",
+    "navigate": "Cómo llegar",
+    "none_match": "Ningún punto de carga coincide con el filtro de conector y potencia.",
+    "period_day": "24 h",
+    "period_week": "7 días",
+    "close": "Cerrar",
+    "now": "ahora",
+    "occupied_total": "ocupado {total} · el más largo {longest}",
+    "never_occupied": "sin ocupar"
+  },
+  "editor": {
+    "title": "Título",
+    "title_summary": "Sumar los puntos libres de todos los emplazamientos en el título",
+    "collapsed": "Emplazamientos plegados al inicio",
+    "map_provider": "App de mapas para direcciones y navegación",
+    "map_providers": {
+      "google": "Google Maps",
+      "apple": "Mapas de Apple",
+      "waze": "Waze"
+    },
+    "sites": "Emplazamientos",
+    "points": "{count} puntos de carga",
+    "point": "{count} punto de carga",
+    "trend": "Mostrar la tendencia de puntos libres",
+    "just_freed_minutes": "Mostrar \"recién liberado\" tras estar ocupado (minutos, 0 = nunca)",
+    "trend_hours": "Periodo de la tendencia y del historial (horas)",
+    "point_labels": "Poner nombre a los puntos de carga",
+    "distance_from": "Mostrar la distancia desde (zona, persona o vehículo)",
+    "sort_by_distance": "El emplazamiento más cercano primero",
+    "only_free": "Solo emplazamientos con un punto libre",
+    "layout": "Diseño",
+    "layouts": {
+      "list": "Lista",
+      "tile": "Mosaicos"
+    },
+    "plugs": "Solo estos conectores",
+    "min_power": "Potencia mínima",
+    "remove": "Quitar",
+    "display": "Visualización",
+    "distance": "Distancia",
+    "filter": "Filtro de conector y potencia",
+    "navigate": "Mostrar \"Cómo llegar\" en emplazamientos con un punto libre",
+    "badge": {
+      "entity": "Emplazamiento",
+      "name": "Nombre",
+      "show_name": "Mostrar nombre"
+    }
+  }
+}

@@ -20,10 +20,16 @@ Stand: 2026-12-15
 
 ## Später
 
-- [ ] Österreich (ladestellen.at) live prüfen: braucht einen eigenen API-Schlüssel von ladestellen.at (Domain `homeassistant.local`); danach das Beta im README streichen. Gegen eine lokale Attrappe der API läuft es schon.
+- [ ] Österreich (ladestellen.at) live prüfen: braucht einen eigenen API-Schlüssel von ladestellen.at (Domain `homeassistant.local`); danach das Beta im README streichen.
+- [ ] EnBW Charge Stations (mKenfenheuer, Beta): live mit zwei eigenen Einträgen geprüft (2026-12-15), Status, Stecker und EVSE-IDs stimmen. Offen: entscheiden, ob „belegt seit“ ohne `state.updatedAt` und der Verlauf nur mit an/aus für Supported reichen.
+- [ ] ChargePoint (mbillow, Beta) live prüfen: braucht ein ChargePoint-Konto, das der Nutzer selbst einträgt.
 - [ ] Weitere Anbieter: eine Datei in `src/vendors/` und in `src/vendors/index.ts` eintragen; Code, den mehrere teilen, nach `src/vendors/shared/`. Charge-Station-Map bringt schon eine eigene Karte mit, lohnt nicht.
 
 ## Erledigt
+
+- ChargePoint (mbillow/ha-chargepoint, Beta) für die USA: Binärsensoren pro Port, `on` = frei; Status aus `status`, J1772 und NACS als Stecker. Sprachen Niederländisch, Französisch und Italienisch.
+
+- Zweite EnBW-Integration (mKenfenheuer/enbw_chargestations, Beta): Binärsensoren pro Ladepunkt, Status aus dem Attribut `state`, Position vom Device Tracker.
 
 - Wöchentlicher Wächter (`upstream.yml`) für neue Versionen der Integrationen und fehlende Namen im Code.
 

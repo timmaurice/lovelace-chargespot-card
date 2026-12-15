@@ -1,0 +1,65 @@
+{
+  "card": {
+    "free": "{free} di {total} liberi",
+    "entity_not_found": "Entità non trovata: {entity}",
+    "no_entities": "Aggiungi un punto di ricarica nell'editor della scheda.",
+    "status": {
+      "available": "Libero",
+      "occupied": "Occupato",
+      "out_of_order": "Fuori servizio",
+      "unknown": "Sconosciuto",
+      "no_data": "Nessun dato"
+    },
+    "just_freed": "appena liberato",
+    "since": "da {duration}",
+    "trend": "Punti liberi in media nelle ultime {hours} h",
+    "trend_slot": "{from}–{to}: in media {free} di {total} liberi",
+    "none_free": "Al momento nessun sito ha un punto di ricarica libero.",
+    "navigate": "Naviga",
+    "none_match": "Nessun punto di ricarica corrisponde al filtro di presa e potenza.",
+    "period_day": "24 h",
+    "period_week": "7 giorni",
+    "close": "Chiudi",
+    "now": "ora",
+    "occupied_total": "occupato {total} · più lungo {longest}",
+    "never_occupied": "mai occupato"
+  },
+  "editor": {
+    "title": "Titolo",
+    "title_summary": "Somma i punti liberi di tutti i siti nel titolo",
+    "collapsed": "Siti chiusi all'avvio",
+    "map_provider": "App di mappe per indirizzi e navigazione",
+    "map_providers": {
+      "google": "Google Maps",
+      "apple": "Mappe di Apple",
+      "waze": "Waze"
+    },
+    "sites": "Siti",
+    "points": "{count} punti di ricarica",
+    "point": "{count} punto di ricarica",
+    "trend": "Mostra l'andamento dei punti liberi",
+    "just_freed_minutes": "Mostra \"appena liberato\" dopo l'occupazione (minuti, 0 = mai)",
+    "trend_hours": "Periodo di andamento e cronologia (ore)",
+    "point_labels": "Dai un nome ai punti di ricarica",
+    "distance_from": "Mostra la distanza da (zona, persona o veicolo)",
+    "sort_by_distance": "Sito più vicino per primo",
+    "only_free": "Solo siti con un punto libero",
+    "layout": "Layout",
+    "layouts": {
+      "list": "Elenco",
+      "tile": "Riquadri"
+    },
+    "plugs": "Solo queste prese",
+    "min_power": "Potenza minima",
+    "remove": "Rimuovi",
+    "display": "Visualizzazione",
+    "distance": "Distanza",
+    "filter": "Filtro di presa e potenza",
+    "navigate": "Mostra \"Naviga\" nei siti con un punto libero",
+    "badge": {
+      "entity": "Sito",
+      "name": "Nome",
+      "show_name": "Mostra nome"
+    }
+  }
+}

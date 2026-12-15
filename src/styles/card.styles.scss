@@ -320,6 +320,13 @@
 
 .warning {
   color: var(--warning-color);
+  // Entity IDs are long words: break them inside the card instead of running past its edge.
+  overflow-wrap: anywhere;
+}
+
+// Tiles have no padding of their own; a missing point's warning gets the tile's inset.
+.tiles .warning {
+  padding: 8px 12px;
 }
 
 // Each tile is one 56px row of the sections grid, like Home Assistant's tile card.

@@ -100,6 +100,12 @@ export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown'
 export interface Vendor {
   /** The integration's domain, as the entity registry names its platform. */
   platform: string;
+  /** The domain of its charge point entities, `sensor` when left out. */
+  domain?: string;
+  /** For binary sensors: the status that on and off stand for, which is all the recorder keeps. */
+  onOff?: [on: string, off: string];
+  /** The point's status from its attributes, when the state itself says less (e.g. only on or off). */
+  status?: (attributes: HassEntity['attributes']) => string | undefined;
   /** Which of its sensors are charge points, when it also makes others (counts, power); all sensors without. */
   isPoint?: (entry: HassEntityRegistryDisplayEntry) => boolean;
   /** Status names beyond the OCPI ones every provider shares. */

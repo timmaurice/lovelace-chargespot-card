@@ -10,6 +10,11 @@
     "names": ["charge_point_status", "OUT_OF_SERVICE", "plug_types", "max_power_kw", "status_changed_at", "evse_id"]
   },
   {
+    "repo": "mKenfenheuer/enbw_chargestations",
+    "tested": "v3.2.2",
+    "names": ["\"charge_point\"", "plugTypeName", "maxPowerInKw", "evseId", "OUT_OF_SERVICE", "device_tracker"]
+  },
+  {
     "repo": "MartinKist/ha-public-ev-chargers",
     "tested": "6aa3c05",
     "names": ["\"charge_point\"", "out_of_order", "max_power_kw", "status_last_updated", "connectors"]
@@ -41,6 +46,20 @@
       "evse_id",
       "Ausser Betrieb",
       "Charging Site"
+    ]
+  },
+  {
+    "repo": "mbillow/ha-chargepoint",
+    "tested": "v1.4.2",
+    "names": [
+      "public_port",
+      "public_station",
+      "maintenance_required",
+      "max_power_kw",
+      "\"level\"",
+      "\"connectors\"",
+      "_port_",
+      "\"public_\""
     ]
   }
 ]

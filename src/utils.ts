@@ -6,6 +6,7 @@ import {
   HistoryStates,
   HassEntity,
   HomeAssistant,
+  Vendor,
 } from './types.js';
 import { VENDORS } from './vendors/index.js';
 
@@ -16,17 +17,30 @@ export const SUPPORTED_PLATFORMS: readonly string[] = VENDORS.map((v) => v.platf
 /** Whether an entity is one charging point of a supported integration. */
 export function isPointSensor(entry?: HassEntityRegistryDisplayEntry): boolean {
   const vendor = VENDORS.find((v) => v.platform === entry?.platform);
-  if (!vendor || !entry?.entity_id.startsWith('sensor.')) return false;
+  if (!vendor || !entry?.entity_id.startsWith(`${vendor.domain ?? 'sensor'}.`)) return false;
   return vendor.isPoint?.(entry) ?? true;
 }
 
-/** A point's state with the attributes its provider keeps elsewhere filled in; undefined while it is missing. */
+/**
+ * A point's state with its provider's own status and the attributes it keeps elsewhere filled in;
+ * undefined while it is missing.
+ */
 export function pointState(hass: HomeAssistant, entityId: string): HassEntity | undefined {
   const stateObj = hass.states[entityId];
-  const platform = hass.entities?.[entityId]?.platform;
-  const extra = stateObj && VENDORS.find((v) => v.platform === platform)?.details?.(hass, entityId);
-  return extra ? { ...stateObj, attributes: { ...extra, ...stateObj.attributes } } : stateObj;
+  if (!stateObj) return undefined;
+  const vendor = vendorOf(hass, entityId);
+  const extra = vendor?.details?.(hass, entityId);
+  const state = vendor?.status?.(stateObj.attributes) ?? fromOnOff(vendor, stateObj.state);
+  if (!extra && state === stateObj.state) return stateObj;
+  return { ...stateObj, state, attributes: { ...extra, ...stateObj.attributes } };
 }
+
+const vendorOf = (hass: HomeAssistant, entityId: string) =>
+  VENDORS.find((v) => v.platform === hass.entities?.[entityId]?.platform);
+
+/** A binary sensor's on or off as the status it stands for, which differs between providers. */
+const fromOnOff = (vendor: Vendor | undefined, state: string) =>
+  vendor?.onOff && (state === 'on' || state === 'off') ? vendor.onOff[state === 'on' ? 0 : 1] : state;
 
 // OCPI/OICP status names, which chargecloud and most public charging backends share.
 const STATUS_MAP: Record<string, Availability> = {
@@ -458,12 +472,17 @@ export function slotAverages(
 }
 
 /** Home Assistant's history API, without attributes: only the states are needed. */
-export function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
-  return hass.callWS<HistoryStates>({
+export async function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
+  const history = await hass.callWS<HistoryStates>({
     type: 'history/history_during_period',
     start_time: new Date(Date.now() - periodMs).toISOString(),
     entity_ids: entityIds,
     minimal_response: true,
     no_attributes: true,
   });
+  for (const [entityId, entries] of Object.entries(history)) {
+    const vendor = vendorOf(hass, entityId);
+    if (vendor?.onOff) for (const entry of entries) entry.s = fromOnOff(vendor, entry.s);
+  }
+  return history;
 }

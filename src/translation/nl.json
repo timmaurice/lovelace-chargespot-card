@@ -1,0 +1,65 @@
+{
+  "card": {
+    "free": "{free} van {total} vrij",
+    "entity_not_found": "Entiteit niet gevonden: {entity}",
+    "no_entities": "Voeg een laadpunt toe in de kaarteditor.",
+    "status": {
+      "available": "Vrij",
+      "occupied": "Bezet",
+      "out_of_order": "Buiten gebruik",
+      "unknown": "Onbekend",
+      "no_data": "Geen gegevens"
+    },
+    "just_freed": "net vrij",
+    "since": "sinds {duration}",
+    "trend": "Gemiddeld aantal vrije punten in de afgelopen {hours} u",
+    "trend_slot": "{from}–{to}: gemiddeld {free} van {total} vrij",
+    "none_free": "Op dit moment heeft geen enkele locatie een vrij laadpunt.",
+    "navigate": "Navigeren",
+    "none_match": "Geen laadpunt past bij het stekker- en vermogensfilter.",
+    "period_day": "24 u",
+    "period_week": "7 dagen",
+    "close": "Sluiten",
+    "now": "nu",
+    "occupied_total": "{total} bezet · langste {longest}",
+    "never_occupied": "niet bezet"
+  },
+  "editor": {
+    "title": "Titel",
+    "title_summary": "Vrije punten van alle locaties optellen in de titel",
+    "collapsed": "Locaties ingeklapt starten",
+    "map_provider": "Kaarten-app voor adressen en navigatie",
+    "map_providers": {
+      "google": "Google Maps",
+      "apple": "Apple Kaarten",
+      "waze": "Waze"
+    },
+    "sites": "Locaties",
+    "points": "{count} laadpunten",
+    "point": "{count} laadpunt",
+    "trend": "Verloop van vrije punten tonen",
+    "just_freed_minutes": "\"Net vrij\" tonen na bezet (minuten, 0 = nooit)",
+    "trend_hours": "Periode voor verloop en geschiedenis (uren)",
+    "point_labels": "Laadpunten een naam geven",
+    "distance_from": "Afstand tonen vanaf (zone, persoon of voertuig)",
+    "sort_by_distance": "Dichtstbijzijnde locatie eerst",
+    "only_free": "Alleen locaties met een vrij punt",
+    "layout": "Weergave",
+    "layouts": {
+      "list": "Lijst",
+      "tile": "Tegels"
+    },
+    "plugs": "Alleen deze stekkers",
+    "min_power": "Minimaal vermogen",
+    "remove": "Verwijderen",
+    "display": "Weergave",
+    "distance": "Afstand",
+    "filter": "Stekker- en vermogensfilter",
+    "navigate": "\"Navigeren\" tonen bij locaties met een vrij punt",
+    "badge": {
+      "entity": "Locatie",
+      "name": "Naam",
+      "show_name": "Naam tonen"
+    }
+  }
+}
