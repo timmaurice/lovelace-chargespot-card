@@ -1,45 +1,42 @@
-# ChargeSpot Card – Todo
+# ChargeSpot Card – To do
 
-Stand: 2026-12-15
+As of: 2026-12-15
 
-## Ideen für die Karte
+## Ideas for the card
 
-- [ ] „Meist frei um …“: typische Belegung pro Wochentag und Stunde aus der Historie (der Recorder hält standardmäßig 10 Tage, ENUM-Sensoren haben keine Langzeit-Statistik). Passt als Heatmap in den Verlaufs-Dialog.
-- [ ] „Wird voraussichtlich frei“: typische Ladedauer eines Punkts aus der Historie schätzen, klar als Schätzung beschriftet.
-- [ ] Kompakte Listen-Variante: eine Zeile pro Standort mit Name, „3 von 8 frei“ und Mini-Verlauf.
-- [ ] Kartenansicht: Standorte als Punkte, eingefärbt nach Belegung.
+- [ ] "Mostly free at …": typical occupancy per weekday and hour from the history (the recorder keeps 10 days by default, enum sensors have no long-term statistics). Fits as a heatmap in the history dialog.
+- [ ] "Likely free soon": estimate a point's typical charging time from the history, clearly labelled as an estimate.
+- [ ] Compact list variant: one row per site with name, "3 of 8 free" and a mini trend.
+- [ ] Map view: sites as dots, coloured by occupancy.
 
-## Doku
+## Docs
 
-- [ ] README: Automations-Beispiel „Benachrichtigen, wenn ein Ladepunkt frei wird“, eventuell als Blueprint.
+- [ ] README: automation example "Notify me when a charging point becomes free", maybe as a blueprint.
 
-## Integration (functionpointer, nicht in der Karte)
+## Integration (functionpointer, not in the card)
 
-- [ ] Ein Eintrag pro Standort statt pro EVSE-ID wäre für Parks viel bequemer; die API liefert den Standort mit. Erst entscheiden, ob Issue oder PR.
-- [ ] Preise und Öffnungszeiten: Die API liefert `tariff_id` und `opening_times`, die Integration gibt sie nicht an Home Assistant weiter.
+- [ ] One entry per site instead of per EVSE ID would be much easier for parks; the API sends the site along. Decide first whether to open an issue or a PR.
+- [ ] Prices and opening hours: the API sends `tariff_id` and `opening_times`, the integration does not pass them on to Home Assistant.
 
-## Später
+## Later
 
-- [ ] Österreich (ladestellen.at) live prüfen: braucht einen eigenen API-Schlüssel von ladestellen.at (Domain `homeassistant.local`); danach das Beta im README streichen.
-- [ ] EnBW Charge Stations (mKenfenheuer, Beta): live mit zwei eigenen Einträgen geprüft (2026-12-15), Status, Stecker und EVSE-IDs stimmen. Offen: entscheiden, ob „belegt seit“ ohne `state.updatedAt` und der Verlauf nur mit an/aus für Supported reichen.
-- [ ] ChargePoint (mbillow, Beta) live prüfen: braucht ein ChargePoint-Konto, das der Nutzer selbst einträgt.
-- [ ] Weitere Anbieter: eine Datei in `src/vendors/` und in `src/vendors/index.ts` eintragen; Code, den mehrere teilen, nach `src/vendors/shared/`. Charge-Station-Map bringt schon eine eigene Karte mit, lohnt nicht.
+- [ ] Austria (ladestellen.at): check with live data, then drop the beta in the README. Needs a personal ladestellen.at API key (domain `homeassistant.local`), which is only given to people with an Austrian address; help wanted in [#3](https://github.com/timmaurice/lovelace-chargespot-card/issues/3).
+- [ ] EnBW Charge Stations (mKenfenheuer, beta): checked live with two own entries (2026-12-15), status, plugs and EVSE IDs are right. Open: decide whether "occupied for" without `state.updatedAt` and a history of on/off only are good enough for supported.
+- [ ] ChargePoint (mbillow, beta): check with live data. ChargePoint no longer lets new users in Europe sign up; help wanted in [#2](https://github.com/timmaurice/lovelace-chargespot-card/issues/2).
+- [ ] More providers: add a file in `src/vendors/` and list it in `src/vendors/index.ts`; code several share goes to `src/vendors/shared/`. Charge-Station-Map brings its own card, not worth it.
 
-## Erledigt
+## Done
 
-- ChargePoint (mbillow/ha-chargepoint, Beta) für die USA: Binärsensoren pro Port, `on` = frei; Status aus `status`, J1772 und NACS als Stecker. Sprachen Niederländisch, Französisch und Italienisch.
-
-- Zweite EnBW-Integration (mKenfenheuer/enbw_chargestations, Beta): Binärsensoren pro Ladepunkt, Status aus dem Attribut `state`, Position vom Device Tracker.
-
-- Wöchentlicher Wächter (`upstream.yml`) für neue Versionen der Integrationen und fehlende Namen im Code.
-
-- Schweiz (ich-tanke-strom.ch) und Österreich (ladestellen.at, Beta) über ihre „Favorite site“-Einträge; Titel-Zusammenfassung `title_summary`.
-
-- Public EV Chargers (MartinKist/ha-public-ev-chargers): OCPDB-Daten mit Tesla-Superchargern; Anbieter-Code je Datei in `src/vendors/`.
-
-- EnBW (kegelmeier/ha-enbw): Status-Sensoren pro Ladepunkt, Adresse und Position vom Stations-Sensor.
-
-- Karte: Standorte gruppiert und zuklappbar, Zusammenfassung pro Steckertyp, EVSE-ID, „Belegt seit“ aus der Historie, „Keine Daten“, Verlauf als Balken (an/aus, 1–168 h) mit Verlaufs-Dialog, Entfernung mit Sortierung und „nur freie“, Stecker- und Leistungsfilter, Navigieren (abschaltbar), Kachel-Layout in Tile-Größe, Badge, Animation bei Statuswechsel, Vorschlag im Karten-Picker.
-- Editor: Standorte ankreuzen und sortieren, Standorte und Ladepunkte benennen, Einstellungen in Gruppen, Kachel-Modus blendet unwirksame Optionen aus.
-- Getestet mit einem großen Park: Tribschenstrasse 21, Luzern, 10 Ladepunkte.
-- Repo: Vitest, Playwright-e2e, Husky, README und Release-Notes 0.1.0, Einstellungen wie die übrigen Repos.
+- Logo (`icon.png`) for the App Store page; GitHub description and topics name all providers.
+- Spanish, Dutch, French and Italian; Spain shown for chargecloud and EnBW (both checked live in Madrid and Barcelona).
+- Warnings about missing entities wrap inside the card instead of running past its edge.
+- ChargePoint (mbillow/ha-chargepoint, beta) for the USA: binary sensors per port, `on` = free; status from `status`, J1772 and NACS as plugs.
+- Second EnBW integration (mKenfenheuer/enbw_chargestations, beta): binary sensors per charging point, status from the `state` attribute, position from the device tracker.
+- Weekly watch (`upstream.yml`) for new versions of the integrations and names missing from their code.
+- Switzerland (ich-tanke-strom.ch) and Austria (ladestellen.at, beta) through their "favorite site" entries; title summary `title_summary`.
+- Public EV Chargers (MartinKist/ha-public-ev-chargers): OCPDB data with Tesla Superchargers; provider code in one file each in `src/vendors/`.
+- EnBW (kegelmeier/ha-enbw): status sensors per charging point, address and position from the station's sensor.
+- Card: sites grouped and foldable, summary per plug kind, EVSE ID, "occupied for" from the history, "no data", trend as bars (on/off, 1–168 h) with a history dialog, distance with sorting and "only free", plug and power filter, navigate (can be switched off), tile layout in tile size, badge, animation on status changes, suggestion in the card picker.
+- Editor: tick and sort sites, name sites and charging points, settings in groups, tile mode hides options that do nothing.
+- Tested with a large park: Tribschenstrasse 21, Lucerne, 10 charging points.
+- Repo: Vitest, Playwright e2e, Husky, README and release notes 0.1.0, settings like the other repos.
