@@ -58,9 +58,10 @@ test('leaves out points that do not fit the plug or power filter', async ({ page
   }
 });
 
-test('opens the history of a site from its bars, switches the period and closes', async ({ page }) => {
-  await open(page, VIEW.list);
-  await page.locator('chargespot-card .trend-button').first().click({ timeout: 60_000 });
+test('opens the history of a site, switches the period and closes', async ({ page }) => {
+  // Through a tile: the header bars wait for an hour of history, which a fresh CI instance lacks.
+  await open(page, VIEW.tile);
+  await page.locator('chargespot-card .tile').first().click({ timeout: 60_000 });
 
   const dialog = page.locator('chargespot-history dialog');
   await expect(dialog).toBeVisible();
