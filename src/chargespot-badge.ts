@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, TemplateResult, unsafeCSS } from 'lit';
 import styles from './styles/badge.styles.scss';
 import { property, state } from 'lit/decorators.js';
 import { ChargeSpotHistory } from './history';
-import { freeCount, groupStations, knownSites, stationLevel, supportedSensors } from './utils';
+import { freeCount, groupStations, knownSites, siteTitle, stationLevel, supportedSensors } from './utils';
 import { localize } from './localize';
 import { HomeAssistant } from './types.js';
 
@@ -63,7 +63,7 @@ export class ChargeSpotBadge extends LitElement {
       >
         <ha-icon .icon=${'mdi:ev-station'}></ha-icon>
         <span class="info">
-          ${showName ? html`<span class="label">${this._config.name || site.name}</span>` : nothing}
+          ${showName ? html`<span class="label">${this._config.name || siteTitle(site)}</span>` : nothing}
           <span class="content">${localize(this.hass, 'card.free', { free, total })}</span>
         </span>
       </div>

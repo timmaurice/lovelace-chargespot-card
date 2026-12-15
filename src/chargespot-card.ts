@@ -31,6 +31,7 @@ import {
   queryHistory,
   reportedChange,
   slotAverages,
+  siteTitle,
   splitEvseId,
   Station,
   stationLevel,
@@ -425,7 +426,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       >
         <span class="tile-icon"><ha-icon .icon=${'mdi:ev-station'}></ha-icon></span>
         <span class="tile-info">
-          <span class="name">${station.name}</span>
+          <span class="name">${siteTitle(station)}</span>
           <span class="tile-state">${state.filter(Boolean).join(' · ')}</span>
         </span>
       </button>

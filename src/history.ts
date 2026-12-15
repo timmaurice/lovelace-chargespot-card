@@ -8,6 +8,7 @@ import {
   formatDuration,
   occupiedStats,
   queryHistory,
+  siteTitle,
   splitEvseId,
   Station,
   statusSegments,
@@ -63,12 +64,12 @@ export class ChargeSpotHistory extends LitElement {
     const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
     return html`
       <dialog
-        aria-label=${station.name}
+        aria-label=${siteTitle(station)}
         @close=${() => this.dispatchEvent(new Event('closed'))}
         @click=${(ev: Event) => ev.target === ev.currentTarget && (ev.currentTarget as HTMLDialogElement).close()}
       >
         <div class="dialog-head">
-          <span class="dialog-title">${station.name}</span>
+          <span class="dialog-title">${siteTitle(station)}</span>
           ${[24, 168].map(
             (hours) =>
               html`<button class="period ${hours === this._hours ? 'active' : ''}" @click=${() => this._load(hours)}>

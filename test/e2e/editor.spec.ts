@@ -43,13 +43,17 @@ test('picks a whole site with one tick', async ({ page }) => {
   await mountEditor(page, ALEX);
 
   const row = (name: string) => page.locator('#e2e-editor .site').filter({ hasText: name });
-  const alex = row('E2E Alexanderplatz (3 charging points)').locator('ha-checkbox');
-  const europa = row('E2E Europaplatz (2 charging points)').locator('ha-checkbox');
+  // A site's label is its name, address and point count: "E2E Europaplatz, Europaplatz 1, 10557 Berlin (2 …)".
+  const alex = row('E2E Alexanderplatz,').locator('ha-checkbox');
+  const europa = row('E2E Europaplatz,').locator('ha-checkbox');
   await expect(alex).toHaveJSProperty('checked', true, { timeout: 30_000 });
   await expect(europa).toHaveJSProperty('checked', false);
 
   // The label of a site not picked yet ticks it, as the checkbox does.
-  await page.locator('#e2e-editor').getByText('E2E Europaplatz (2 charging points)').click();
+  await page
+    .locator('#e2e-editor')
+    .getByText(/^E2E Europaplatz, .*\(2 charging points\)$/)
+    .click();
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { lastConfig?: { entities: string[] } }).lastConfig?.entities),

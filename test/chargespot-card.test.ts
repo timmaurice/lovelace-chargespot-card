@@ -29,6 +29,7 @@ import {
   knownSites,
   queryHistory,
   operatorName,
+  siteTitle,
 } from '../src/utils';
 import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
 import { ChargeSpotBadge } from '../src/chargespot-badge';
@@ -594,7 +595,14 @@ describe('Public EV Chargers (MartinKist/ha-public-ev-chargers)', () => {
         'available_charge_points',
       ),
     },
-    devices: { p1: { id: 'p1', name: 'Invalidenstraße 1, 10115 Berlin', identifiers: [['public_ev_chargers', '1']] } },
+    devices: {
+      p1: {
+        id: 'p1',
+        name: 'Invalidenstraße 1, 10115 Berlin',
+        manufacturer: 'Tesla, Inc.',
+        identifiers: [['public_ev_chargers', '1']],
+      },
+    },
   };
 
   it('takes the point sensors with their lower-case states, plugs and power', () => {
@@ -604,7 +612,12 @@ describe('Public EV Chargers (MartinKist/ha-public-ev-chargers)', () => {
     expect(describePoint(tesla, 'de')).toMatchObject({ label: 'CCS', power: '250 kW DC' });
     expect(pointMatches(tesla, ['CCS'], 150)).toBe(true);
     const [site] = groupStations(ocpdb, supportedSensors(ocpdb));
-    expect(site).toMatchObject({ address: 'Invalidenstraße 1, 10115 Berlin', latitude: 52.53 });
+    expect(site).toMatchObject({ name: 'Tesla', address: 'Invalidenstraße 1, 10115 Berlin', latitude: 52.53 });
+    // Tiles and badges have no address line: an operator's name gets the street.
+    expect(siteTitle(site)).toBe('Tesla · Invalidenstraße 1');
+    expect(siteTitle(groupStations(ocpdb, supportedSensors(ocpdb), { [site.key]: 'Mein Lader' })[0])).toBe(
+      'Mein Lader',
+    );
   });
 
   it('takes the time since the change from the operator', async () => {

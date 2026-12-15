@@ -15,5 +15,7 @@ export const publicEvChargers: Vendor = {
     Array.isArray(connectors) && connectors.some((c) => c && typeof c === 'object' && 'max_power_kw' in c)
       ? connectors.map((c): Connector => ({ ...c, max_power: c.max_power_kw ?? undefined }))
       : undefined,
+  // The operator is the device's manufacturer ("Tesla, Inc."); the device name is only the address.
+  operator: (hass, entityId) => hass.devices?.[hass.entities?.[entityId]?.device_id ?? '']?.manufacturer,
   changedAt: ({ status_last_updated }) => (typeof status_last_updated === 'string' ? status_last_updated : undefined),
 };

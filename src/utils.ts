@@ -129,6 +129,8 @@ export interface Station {
   key: string;
   name: string;
   address: string;
+  /** The name is the operator's, which several sites can share. */
+  byOperator?: boolean;
   latitude?: number;
   longitude?: number;
   points: { entityId: string; stateObj?: HassEntity }[];
@@ -152,6 +154,15 @@ export function operatorName(name: string | undefined): string | undefined {
     )
     .trim();
   return tidy || undefined;
+}
+
+/**
+ * A site's name where no address line follows (tiles, badges, the history dialog): an operator's name gets the
+ * street, "Tesla · Grunerstr. 20", as one operator often runs several of the sites shown.
+ */
+export function siteTitle(station: Station): string {
+  const street = cleanSiteName(station.address).split(',')[0];
+  return station.byOperator && street ? `${station.name} · ${street}` : station.name;
 }
 
 /** A link that opens the site in the chosen maps app, by coordinates when known, else by address. */
@@ -224,6 +235,7 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
         key,
         name,
         address,
+        byOperator: name === operator && !device?.name_by_user,
         latitude: position(attrs.latitude),
         longitude: position(attrs.longitude),
         points: [],
