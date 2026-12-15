@@ -88,7 +88,8 @@ const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
       ]),
   group('distance', 'mdi:map-marker-distance', [
     { name: 'distance_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
-    { name: 'sort_by_distance', selector: { boolean: {} } },
+    // Sorting by distance needs a place to measure from.
+    ...(config.distance_from ? [{ name: 'sort_by_distance', selector: { boolean: {} } }] : []),
     { name: 'only_free', selector: { boolean: {} } },
   ]),
   group('filter', 'mdi:filter-variant', [
@@ -127,7 +128,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (!config.names || !Object.keys(config.names).length) delete config.names;
     if (!config.labels || !Object.keys(config.labels).length) delete config.labels;
     if (!config.distance_from) delete config.distance_from;
-    if (!config.sort_by_distance) delete config.sort_by_distance;
+    if (!config.sort_by_distance || !config.distance_from) delete config.sort_by_distance;
     if (!config.only_free) delete config.only_free;
     if (!config.plugs?.length) delete config.plugs;
     if (!config.min_power) delete config.min_power;

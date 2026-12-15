@@ -962,6 +962,12 @@ describe('ChargeSpotCardEditor', () => {
     expect(tile).toEqual(expect.arrayContaining(['distance_from', 'plugs', 'min_power']));
   });
 
+  it('offers nearest site first only with a place to measure from', async () => {
+    const names = async (config: Record<string, unknown>) => (await fields(config)).map((f) => f.name);
+    expect(await names({})).not.toContain('sort_by_distance');
+    expect(await names({ distance_from: 'zone.home' })).toContain('sort_by_distance');
+  });
+
   const site = 'Alexanderplatz 1, 10178 Berlin';
 
   function editorFor(entities: string[]) {
