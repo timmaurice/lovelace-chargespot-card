@@ -29,11 +29,13 @@ import {
   knownSites,
   queryHistory,
   operatorName,
+  pointState,
   siteTitle,
 } from '../src/utils';
 import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
 import { ChargeSpotBadge } from '../src/chargespot-badge';
 import { localize } from '../src/localize';
+import { siblings } from '../src/vendors/shared/device';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
 const site = { address: 'Alexanderplatz 1', postal_code: '10178', city: 'Berlin' };
@@ -206,6 +208,31 @@ describe('freeTimeline', () => {
 });
 
 describe('site names and map links', () => {
+  it("tidies a site's name only with its own provider's rule", () => {
+    const parkhaus = point('sensor.parkhaus', 'AVAILABLE', {
+      address: 'Hauptstraße 1',
+      friendly_name: 'Parkhaus Mitte (Ebene 1, Nord)',
+    });
+    const rotkreuz = point('sensor.rotkreuz', 'AVAILABLE', {
+      address: 'Haldenstrasse 2',
+      friendly_name: 'CKW Rotkreuz, ZG',
+    });
+    const h: HomeAssistant = {
+      ...hass,
+      states: { [parkhaus.entity_id]: parkhaus, [rotkreuz.entity_id]: rotkreuz },
+      entities: {
+        [parkhaus.entity_id]: { entity_id: parkhaus.entity_id, platform: 'chargecloud' },
+        [rotkreuz.entity_id]: { entity_id: rotkreuz.entity_id, platform: 'chargecloud' },
+      },
+      devices: {},
+    };
+    // ChargePoint's "(street, city)" and EnBW's ", DE" rules are not chargecloud's.
+    expect(groupStations(h, [parkhaus.entity_id, rotkreuz.entity_id]).map((s) => s.name)).toEqual([
+      'Parkhaus Mitte (Ebene 1, Nord)',
+      'CKW Rotkreuz, ZG',
+    ]);
+  });
+
   it('tidies provider names', () => {
     expect(cleanSiteName('[LIS-K] Auerstraße 23')).toBe('Auerstraße 23');
     expect(cleanSiteName('Breda |Backer en Ruebweg 2')).toBe('Breda · Backer en Ruebweg 2');
@@ -446,6 +473,20 @@ describe('ChargePoint (mbillow/ha-chargepoint)', () => {
       ['123456*2', 'available'],
       ['123456*3', 'out_of_order'],
     ]);
+  });
+
+  it('finds the port number in its name once the entity is renamed', () => {
+    const renamed = {
+      ...j1772,
+      entity_id: 'binary_sensor.garage_left',
+      attributes: { ...j1772.attributes, friendly_name: 'MARKET ST 1 Port 2 (J1772)' },
+    };
+    const h = {
+      ...station,
+      states: { ...station.states, [renamed.entity_id]: renamed },
+      entities: { ...station.entities, [renamed.entity_id]: entity(renamed.entity_id, 'public_port') },
+    };
+    expect(pointState(h, renamed.entity_id)?.attributes.evse_id).toBe('123456*2');
   });
 
   it("names US plugs, with DC from the port's level", () => {
@@ -1343,5 +1384,20 @@ describe('operatorName', () => {
       'Iberdrola',
       undefined,
     ]);
+  });
+});
+
+describe('siblings', () => {
+  it('finds the entities of a device, and sees a new registry at once', () => {
+    const entities = {
+      'sensor.a': { entity_id: 'sensor.a', device_id: 'd1' },
+      'sensor.b': { entity_id: 'sensor.b', device_id: 'd1' },
+      'sensor.c': { entity_id: 'sensor.c', device_id: 'd2' },
+    };
+    const h = { ...hass, entities };
+    expect(siblings(h, 'sensor.a').map((e) => e.entity_id)).toEqual(['sensor.a', 'sensor.b']);
+    expect(siblings(h, 'sensor.missing')).toEqual([]);
+    const moved = { ...h, entities: { ...entities, 'sensor.c': { entity_id: 'sensor.c', device_id: 'd1' } } };
+    expect(siblings(moved, 'sensor.a').map((e) => e.entity_id)).toEqual(['sensor.a', 'sensor.b', 'sensor.c']);
   });
 });

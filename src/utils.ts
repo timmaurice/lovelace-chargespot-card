@@ -9,6 +9,7 @@ import {
   Vendor,
 } from './types.js';
 import { VENDORS } from './vendors/index.js';
+import { siblings } from './vendors/shared/device.js';
 
 export type { Availability };
 
@@ -203,21 +204,16 @@ export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
 export function groupStations(hass: HomeAssistant, entityIds: string[], names: Record<string, string> = {}): Station[] {
   const stations = new Map<string, Station>();
   // EnBW keeps the address and position on the station's own entity, not on its points: look on the device.
-  const deviceSites = new Map<string, HassEntity['attributes']>();
-  const deviceSite = (deviceId: string) => {
-    if (!deviceSites.has(deviceId)) {
-      const sibling = Object.values(hass.entities ?? {}).find(
-        (e) => e.device_id === deviceId && typeof hass.states[e.entity_id]?.attributes.address === 'string',
-      );
-      deviceSites.set(deviceId, sibling ? hass.states[sibling.entity_id].attributes : {});
-    }
-    return deviceSites.get(deviceId)!;
+  const deviceSite = (entityId: string) => {
+    const sibling = siblings(hass, entityId).find(
+      (e) => typeof hass.states[e.entity_id]?.attributes.address === 'string',
+    );
+    return sibling ? hass.states[sibling.entity_id].attributes : {};
   };
   for (const entityId of entityIds) {
     const stateObj = pointState(hass, entityId);
     const own = stateObj?.attributes ?? {};
-    const deviceId = hass.entities?.[entityId]?.device_id;
-    const attrs = typeof own.address !== 'string' && deviceId ? { ...deviceSite(deviceId), ...own } : own;
+    const attrs = typeof own.address !== 'string' ? { ...deviceSite(entityId), ...own } : own;
     const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
     const city = [attrs.postal_code, attrs.city].filter(Boolean).join(' ');
     const address = [street, city].filter(Boolean).join(', ');
@@ -227,7 +223,10 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
       const raw = device?.name || attrs.friendly_name || entityId;
       // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
       const operator = operatorName(vendorOf(hass, entityId)?.operator?.(hass, entityId));
-      const shown = device?.name_by_user || operator || cleanSiteName(raw);
+      // Only the point's own provider tidies its name: another's rule can cut a real word. Without one, all try.
+      const vendor = vendorOf(hass, entityId);
+      const tidied = vendor ? vendor.siteName?.(raw).trim() || raw : cleanSiteName(raw);
+      const shown = device?.name_by_user || operator || tidied;
       // Own names are keyed by the site's address, which stays unique when two sites share a name.
       const name = names[key] ?? shown;
       const position = (v: unknown) => (typeof v === 'number' ? v : undefined);

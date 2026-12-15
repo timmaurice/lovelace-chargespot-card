@@ -27,11 +27,13 @@ export const chargepoint: Vendor = {
           ...(level === 'DC' ? { power_type: 'DC' } : {}),
         }))
       : undefined,
-  // shortcut: ChargePoint has no EVSE ID; the port number comes from the entity ID, so a renamed one has none.
+  // ChargePoint has no EVSE ID: station and port number, the port's from its entity ID or, once renamed, its name
+  // ("Port 2 (CCS1)").
   details: (hass, entityId) => {
     const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
     const station = device?.identifiers?.find(([domain]) => domain === 'chargepoint')?.[1].match(STATION)?.[1];
-    const port = PORT.exec(entityId)?.[1];
+    const name = String(hass.states[entityId]?.attributes.friendly_name ?? '');
+    const port = PORT.exec(entityId)?.[1] ?? /\bPort (\d+)\b/.exec(name)?.[1];
     return station && port ? { evse_id: `${station}*${port}` } : undefined;
   },
   // "MARKET ST GARAGE 1 (1 Market St, San Francisco)": the address shows on its own line.

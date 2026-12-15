@@ -1,4 +1,5 @@
 import type { HassEntity, HomeAssistant, Vendor } from '../../types.js';
+import { siblings } from './device.js';
 import { connectorFromName } from './plugNames.js';
 
 /**
@@ -38,10 +39,8 @@ export const isConnectorSensor = (entityId: string) => CONNECTOR.test(entityId);
  */
 export function siteDetails(hass: HomeAssistant, entityId: string): HassEntity['attributes'] | undefined {
   const index = Number(CONNECTOR.exec(entityId)?.[1]);
-  const deviceId = hass.entities?.[entityId]?.device_id;
-  if (!index || !deviceId) return undefined;
-  const site = Object.values(hass.entities ?? {})
-    .filter((e) => e.device_id === deviceId)
+  if (!index) return undefined;
+  const site = siblings(hass, entityId)
     .map((e) => hass.states[e.entity_id]?.attributes)
     .find((a) => Array.isArray(a?.connectors) && 'count_total' in a);
   const connector = (site?.connectors as Record<string, unknown>[] | undefined)?.[index - 1];

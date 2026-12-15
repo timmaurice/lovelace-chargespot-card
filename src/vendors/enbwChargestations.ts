@@ -1,4 +1,6 @@
 import type { Vendor } from '../types.js';
+import { enbw } from './enbw.js';
+import { siblings } from './shared/device.js';
 import { connectorFromName } from './shared/plugNames.js';
 
 /**
@@ -19,22 +21,16 @@ export const enbwChargestations: Vendor = {
     Array.isArray(plugTypeName) && Array.isArray(maxPowerInKw)
       ? plugTypeName.map((name, i) => connectorFromName(name, maxPowerInKw[i]))
       : undefined,
+  // The same short addresses as ha-enbw: "Karl-Liebknecht-Str. 29, 10178 Berlin, DE".
+  siteName: enbw.siteName,
   // The station's operator sensor ("Berliner Stadtwerke GmbH"); its device name is only the address.
   operator: (hass, entityId) => {
-    const deviceId = hass.entities?.[entityId]?.device_id;
-    const sensor =
-      deviceId &&
-      Object.values(hass.entities ?? {}).find((e) => e.device_id === deviceId && e.translation_key === 'operator');
+    const sensor = siblings(hass, entityId).find((e) => e.translation_key === 'operator');
     const state = sensor ? hass.states[sensor.entity_id]?.state : undefined;
     return state && state !== 'unknown' && state !== 'unavailable' ? state : undefined;
   },
   details: (hass, entityId) => {
-    const deviceId = hass.entities?.[entityId]?.device_id;
-    const tracker =
-      deviceId &&
-      Object.values(hass.entities ?? {}).find(
-        (e) => e.device_id === deviceId && e.entity_id.startsWith('device_tracker.'),
-      );
+    const tracker = siblings(hass, entityId).find((e) => e.entity_id.startsWith('device_tracker.'));
     const { latitude, longitude } = (tracker && hass.states[tracker.entity_id]?.attributes) || {};
     return { evse_id: hass.states[entityId]?.attributes.evseId, latitude, longitude };
   },
