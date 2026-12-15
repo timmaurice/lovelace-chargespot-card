@@ -20,10 +20,12 @@ Stand: 2026-12-15
 
 ## Später
 
-- [ ] Österreich (ladestellen.at) live prüfen: braucht einen eigenen API-Schlüssel von ladestellen.at; danach das Beta im README streichen.
+- [ ] Österreich (ladestellen.at) live prüfen: braucht einen eigenen API-Schlüssel von ladestellen.at (Domain `homeassistant.local`); danach das Beta im README streichen. Gegen eine lokale Attrappe der API läuft es schon.
 - [ ] Weitere Anbieter: eine Datei in `src/vendors/` und in `src/vendors/index.ts` eintragen; Code, den mehrere teilen, nach `src/vendors/shared/`. Charge-Station-Map bringt schon eine eigene Karte mit, lohnt nicht.
 
 ## Erledigt
+
+- Wöchentlicher Wächter (`upstream.yml`) für neue Versionen der Integrationen und fehlende Namen im Code.
 
 - Schweiz (ich-tanke-strom.ch) und Österreich (ladestellen.at, Beta) über ihre „Favorite site“-Einträge; Titel-Zusammenfassung `title_summary`.
 

@@ -78,6 +78,10 @@ const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
                   selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
                 },
               ]),
+          {
+            name: 'just_freed_minutes',
+            selector: { number: { min: 0, max: 60, step: 1, mode: 'box', unit_of_measurement: 'min' } },
+          },
           { name: 'navigate', selector: { boolean: {} } },
           { name: 'map_provider', required: true, selector: select(hass, 'map_providers', MAP_PROVIDERS) },
         ]),
@@ -117,6 +121,8 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (config.trend !== false) delete config.trend;
     if (config.navigate !== false) delete config.navigate;
     if (!config.trend_hours || config.trend_hours === 24) delete config.trend_hours;
+    // 0 is a choice (never), so only an empty field or the default goes.
+    if (config.just_freed_minutes === undefined || config.just_freed_minutes === 5) delete config.just_freed_minutes;
     if (!config.map_provider || config.map_provider === 'google') delete config.map_provider;
     if (!config.names || !Object.keys(config.names).length) delete config.names;
     if (!config.labels || !Object.keys(config.labels).length) delete config.labels;
@@ -246,7 +252,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: 'list', map_provider: 'google', navigate: true, trend: true, trend_hours: 24, ...this._config }}
+        .data=${{ layout: 'list', map_provider: 'google', navigate: true, trend: true, trend_hours: 24, just_freed_minutes: 5, ...this._config }}
         .schema=${settingsSchema(this.hass, this._config)}
         .computeLabel=${(s: { name: string }) => localize(this.hass, `editor.${s.name}`)}
         @value-changed=${(ev: CustomEvent<{ value: Partial<ChargeSpotCardConfig> }>) => this._update(ev.detail.value)}

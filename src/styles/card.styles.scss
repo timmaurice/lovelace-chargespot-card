@@ -260,6 +260,11 @@
 .since {
   color: var(--secondary-text-color);
   font-size: 0.8em;
+
+  &.fresh {
+    color: var(--cs-available);
+    font-weight: 500;
+  }
 }
 
 .summary {

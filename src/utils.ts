@@ -97,6 +97,20 @@ export function changedSince(
   return since === undefined ? undefined : { since, atLeast: true };
 }
 
+/**
+ * When a free point stopped being occupied, in ms: its free run in the history, or `lastChanged` when the change
+ * is newer than the history. Undefined when it was not occupied before (unknown, out of order, a restart).
+ */
+export function freedAt(entries: { s: string; lu: number }[] | undefined, lastChanged: number): number | undefined {
+  let since = lastChanged;
+  for (let i = (entries?.length ?? 0) - 1; i >= 0; i--) {
+    const status = availability(entries![i].s);
+    if (status === 'available') since = entries![i].lu * 1000;
+    else if (status !== 'no_data') return status === 'occupied' ? since : undefined;
+  }
+  return undefined;
+}
+
 export interface Station {
   key: string;
   name: string;

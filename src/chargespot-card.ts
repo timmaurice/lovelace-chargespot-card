@@ -19,6 +19,7 @@ import {
   evseId,
   formatDistance,
   formatDuration,
+  freedAt,
   freeCount,
   freeTimeline,
   groupStations,
@@ -56,6 +57,8 @@ const TREND_REFRESH_MS = 5 * 60_000;
 
 /** How long a live status change stays highlighted. */
 const CHANGE_MS = 2000;
+// How long a point that was just freed says so, by default: it may still be warm, or the next car may be waiting.
+const JUST_FREED_MINUTES = 5;
 
 declare global {
   interface Window {
@@ -263,6 +266,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       const atLeast = fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._periodMs) < 60_000;
       if (atLeast) [duration, exact] = [`> ${duration}`, `> ${exact}`];
     }
+    let fresh = false;
+    if (status === 'available') {
+      const freed = freedAt(this._history[entityId], Date.parse(stateObj.last_changed));
+      const start = freed === undefined ? undefined : (reportedChange(stateObj) ?? freed);
+      fresh =
+        start !== undefined && Date.now() - start < (this._config.just_freed_minutes ?? JUST_FREED_MINUTES) * 60_000;
+      if (fresh) exact = formatDuration(Date.now() - start!, this.hass.language);
+    }
 
     const changed = this._justChanged(entityId, status);
     return html`
@@ -281,9 +292,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
         </span>
         <span class="state">
           ${
-            duration
-              ? html`<span class="since" title=${localize(this.hass, 'card.since', { duration: exact })}
-                  >${duration}</span
+            duration || fresh
+              ? html`<span
+                  class="since ${fresh ? 'fresh' : ''}"
+                  title=${localize(this.hass, 'card.since', { duration: exact })}
+                  >${fresh ? localize(this.hass, 'card.just_freed') : duration}</span
                 >`
               : nothing
           }

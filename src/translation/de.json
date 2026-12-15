@@ -10,6 +10,7 @@
       "unknown": "Unbekannt",
       "no_data": "Keine Daten"
     },
+    "just_freed": "gerade frei",
     "since": "seit {duration}",
     "trend": "Freie Ladepunkte im Schnitt, letzte {hours} Std.",
     "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei",
@@ -37,6 +38,7 @@
     "points": "{count} Ladepunkte",
     "point": "{count} Ladepunkt",
     "trend": "Verlauf der freien Punkte anzeigen",
+    "just_freed_minutes": "„Gerade frei“ nach dem Belegen zeigen (Minuten, 0 = nie)",
     "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)",
     "point_labels": "Ladepunkte benennen",
     "distance_from": "Entfernung anzeigen von (Zone, Person oder Fahrzeug)",

@@ -4,6 +4,7 @@ import { ChargeSpotCard } from '../src/chargespot-card';
 import {
   availability,
   changedSince,
+  freedAt,
   describePoint,
   cleanSiteName,
   distanceKm,
@@ -551,6 +552,39 @@ describe('changedSince', () => {
   });
 });
 
+describe('freedAt', () => {
+  const at = (hoursAgo: number) => (now - hoursAgo * hour) / 1000;
+
+  it('finds when an occupied point became free, across a restart row', () => {
+    const entries = [
+      { s: 'CHARGING', lu: at(2) },
+      { s: 'AVAILABLE', lu: at(0.05) },
+      { s: 'unavailable', lu: at(0.04) },
+      { s: 'AVAILABLE', lu: at(0.03) },
+    ];
+    expect(freedAt(entries, now)).toBe(now - 0.05 * hour);
+  });
+
+  it('takes last_changed when the change is newer than the history', () => {
+    expect(freedAt([{ s: 'CHARGING', lu: at(2) }], now - 60_000)).toBe(now - 60_000);
+  });
+
+  it('gives nothing after unknown or out of order, or without history', () => {
+    expect(
+      freedAt(
+        [
+          { s: 'UNKNOWN', lu: at(2) },
+          { s: 'AVAILABLE', lu: at(0.01) },
+        ],
+        now,
+      ),
+    ).toBeUndefined();
+    expect(freedAt([{ s: 'OUTOFORDER', lu: at(2) }], now)).toBeUndefined();
+    expect(freedAt([{ s: 'AVAILABLE', lu: at(24) }], now)).toBeUndefined();
+    expect(freedAt(undefined, now)).toBeUndefined();
+  });
+});
+
 describe('splitEvseId', () => {
   it('splits off the last part after * or -', () => {
     expect(splitEvseId('DE*TNK*E00136*02')).toEqual(['DE*TNK*E00136*', '02']);
@@ -615,6 +649,36 @@ describe('ChargeSpotCard', () => {
     await (root.host as ChargeSpotCard).updateComplete;
     expect(root.querySelector('.since')?.textContent).toBe('6 Std.');
     expect(root.querySelector('.since')?.getAttribute('title')).toBe('seit 6 Std.');
+  });
+
+  it('says "gerade frei" after an occupied point became free, 5 minutes or as set', async () => {
+    const freed = (ago: number, options: Record<string, unknown>) => {
+      const card = document.createElement('chargespot-card') as ChargeSpotCard;
+      card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'], ...options });
+      const b = { ...hass.states['sensor.b'], state: 'AVAILABLE', last_changed: new Date(now - ago).toISOString() };
+      card.hass = { ...hass, states: { ...hass.states, 'sensor.b': b } };
+      document.body.append(card);
+      return card;
+    };
+    for (const [ago, text] of [
+      [2 * 60_000, 'gerade frei'],
+      [6 * 60_000, undefined],
+    ] as const) {
+      const card = freed(ago, {});
+      await new Promise((resolve) => setTimeout(resolve));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector('.since.fresh')?.textContent).toBe(text);
+    }
+    // The user's own span: longer, or never.
+    for (const [minutes, text] of [
+      [10, 'gerade frei'],
+      [0, undefined],
+    ] as const) {
+      const card = freed(6 * 60_000, { just_freed_minutes: minutes });
+      await new Promise((resolve) => setTimeout(resolve));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector('.since.fresh')?.textContent).toBe(text);
+    }
   });
 
   it('shows plugs and power on one line, or an own label first with the plugs on the second line', async () => {

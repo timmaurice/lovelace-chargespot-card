@@ -72,6 +72,8 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   trend?: boolean;
   /** How far back the trend and the history reach, in hours (default 24). */
   trend_hours?: number;
+  /** How long a point freed after being occupied says "just freed", in minutes (default 5, 0 = never). */
+  just_freed_minutes?: number;
   /** Entity with a position (zone, person, device tracker) to show each site's distance from. */
   distance_from?: string;
   /** Nearest site first; needs `distance_from`. Sites without a position go last. */
