@@ -13,8 +13,6 @@ import {
 import { localize } from './localize';
 import styles from './styles/card.styles.scss';
 import historyStyles from './styles/history.styles.scss';
-// The bundle's entry is this file, so the badge comes along with it.
-import './chargespot-badge';
 
 export interface LovelaceHelpers {
   createCardElement(config: { type: string; [key: string]: unknown }): LovelaceCard;

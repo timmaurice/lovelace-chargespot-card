@@ -34,7 +34,7 @@ function logCardInfo() {
 }
 
 export default {
-  input: 'src/chargespot-card.ts',
+  input: 'src/index.ts',
   context: 'window', // Fix for "this" being undefined in some modules
   output: {
     file: pkg.main,
