@@ -26,15 +26,9 @@ import {
   summarizeKinds,
   maxPowerKw,
   supportedSensors,
-} from '../src/utils';
-import {
-  applySites,
-  ChargeSpotBadgeEditor,
-  ChargeSpotCardEditor,
   knownSites,
-  orderBySites,
-  pickedSites,
-} from '../src/editor';
+} from '../src/utils';
+import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
 import { ChargeSpotBadge } from '../src/chargespot-badge';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
@@ -649,6 +643,31 @@ describe('ChargeSpotCard', () => {
     await (root.host as ChargeSpotCard).updateComplete;
     expect(root.querySelector('.since')?.textContent).toBe('6 Std.');
     expect(root.querySelector('.since')?.getAttribute('title')).toBe('seit 6 Std.');
+  });
+
+  it('reloads the history when a point changes, so a car swap between two loads starts a new occupied-since', async () => {
+    let calls = 0;
+    const swap = {
+      'sensor.b': [
+        ...history['sensor.b'],
+        { s: 'AVAILABLE', lu: (now - 2 * 60_000) / 1000 },
+        { s: 'CHARGING', lu: (now - 60_000) / 1000 },
+      ],
+    };
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'] });
+    card.hass = { ...hass, callWS: async <T>() => (calls++ ? swap : history) as T };
+    document.body.append(card);
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('6 Std.');
+    const b = { ...hass.states['sensor.b'], last_changed: new Date(now - 60_000).toISOString() };
+    card.hass = { ...card.hass, states: { ...hass.states, 'sensor.b': b } };
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    expect(calls).toBe(2);
+    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('1 Min.');
+    card.remove();
   });
 
   it('says "gerade frei" after an occupied point became free, 5 minutes or as set', async () => {

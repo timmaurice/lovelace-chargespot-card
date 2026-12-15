@@ -36,7 +36,7 @@ import {
   stationLevel,
   summarizeKinds,
   isPointSensor,
-  supportedSensors,
+  knownSites,
   groupLevel,
 } from './utils';
 import './history';
@@ -82,6 +82,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   @state() private _toggled = new Set<string>();
   @state() private _history: HistoryStates = {};
   private _historyAt = 0;
+  // The points' last_changed at the last fetch: a change since is not in that history yet.
+  private _fetchedFor = '';
   private _fetches = 0;
   // The site whose history dialog is open.
   @state() private _dialog?: string;
@@ -111,8 +113,13 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     this._historyAt = 0;
   }
 
+  // Also after every change of a shown point: a car swap between two fetches would keep the old occupied-since time.
   protected updated(): void {
-    if (this.hass && this._config && !this._historyAt) this._fetchHistory();
+    if (this.hass && this._config && (!this._historyAt || this._changes() !== this._fetchedFor)) this._fetchHistory();
+  }
+
+  private _changes(): string {
+    return this._config.entities.map((id) => this.hass.states[id]?.last_changed).join();
   }
 
   private get _periodMs(): number {
@@ -121,6 +128,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   private async _fetchHistory(): Promise<void> {
     this._historyAt = Date.now();
+    this._fetchedFor = this._changes();
     const fetch = ++this._fetches;
     const entityIds = this._config.entities.filter((id) => this.hass.states[id]);
     if (!entityIds.length) return;
@@ -209,14 +217,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   // HA passes (hass, entities, entitiesFallback); the card picks its own points instead.
   // One site keeps the picker preview small; the editor adds more.
   public static getStubConfig(hass?: HomeAssistant): Record<string, unknown> {
-    const [site] = hass ? groupStations(hass, supportedSensors(hass)) : [];
+    const [site] = hass ? knownSites(hass) : [];
     return { entities: site ? site.points.map((p) => p.entityId) : [] };
   }
 
   /** The picker suggests the card, with the point's whole site, for a charging point sensor of a supported integration. */
   public static getEntitySuggestion(hass: HomeAssistant, entityId: string): { config: Record<string, unknown> } | null {
     if (!isPointSensor(hass?.entities?.[entityId])) return null;
-    const site = groupStations(hass, supportedSensors(hass)).find((s) => s.points.some((p) => p.entityId === entityId));
+    const site = knownSites(hass).find((s) => s.points.some((p) => p.entityId === entityId));
     return {
       config: { type: `custom:${ELEMENT_NAME}`, entities: site ? site.points.map((p) => p.entityId) : [entityId] },
     };

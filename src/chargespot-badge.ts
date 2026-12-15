@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, TemplateResult, unsafeCSS } from 'lit';
 import styles from './styles/badge.styles.scss';
 import { property, state } from 'lit/decorators.js';
 import { ChargeSpotHistory } from './history';
-import { freeCount, groupStations, stationLevel, supportedSensors } from './utils';
+import { freeCount, groupStations, knownSites, stationLevel, supportedSensors } from './utils';
 import { localize } from './localize';
 import { HomeAssistant } from './types.js';
 
@@ -37,7 +37,7 @@ export class ChargeSpotBadge extends LitElement {
 
   private _site() {
     const { entity } = this._config;
-    const sites = groupStations(this.hass, supportedSensors(this.hass));
+    const sites = knownSites(this.hass);
     return sites.find((s) => s.points.some((p) => p.entityId === entity)) ?? groupStations(this.hass, [entity])[0];
   }
 

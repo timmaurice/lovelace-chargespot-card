@@ -3,18 +3,13 @@ import { property, state } from 'lit/decorators.js';
 import { ChargeSpotCardConfig, HomeAssistant, LovelaceCardEditor } from './types.js';
 import { localize } from './localize';
 import styles from './styles/editor.styles.scss';
-import { describePoint, evseId, groupStations, PLUG_LABELS, pointState, Station, supportedSensors } from './utils';
+import { describePoint, evseId, knownSites, PLUG_LABELS, pointState, Station } from './utils';
 import type { ChargeSpotBadgeConfig } from './chargespot-badge';
 
 const EDITOR_ELEMENT_NAME = 'chargespot-card-editor';
 
 const MAP_PROVIDERS = ['google', 'apple', 'waze'] as const;
 const LAYOUTS = ['list', 'tile'] as const;
-
-/** Every site the supported integrations know, from all their charging point sensors, under its default name. */
-export function knownSites(hass: HomeAssistant): Station[] {
-  return groupStations(hass, supportedSensors(hass));
-}
 
 /** "Name (2 charging points)", as the site lists show a site. */
 function siteLabel(hass: HomeAssistant, site: Station): string {
@@ -181,10 +176,6 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     return [id ?? entityId, plugs].filter(Boolean).join(' · ');
   }
 
-  private _siteLabel(site: Station): string {
-    return siteLabel(this.hass, site);
-  }
-
   private _renderSite(sites: Station[], site: Station, picked: boolean): TemplateResult {
     return html`
       <div class="item">
@@ -192,7 +183,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
           ${picked ? html`<ha-icon class="handle" .icon=${'mdi:drag'}></ha-icon>` : nothing}
           <ha-checkbox
             .checked=${picked}
-            aria-label=${this._siteLabel(site)}
+            aria-label=${siteLabel(this.hass, site)}
             @change=${(ev: Event) => this._toggleSite(sites, site, (ev.target as HTMLInputElement).checked)}
           ></ha-checkbox>
           ${
@@ -202,7 +193,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
                     .hass=${this.hass}
                     .data=${{ name: this._config.names?.[site.key] ?? '' }}
                     .schema=${NAME_SCHEMA}
-                    .computeLabel=${() => this._siteLabel(site)}
+                    .computeLabel=${() => siteLabel(this.hass, site)}
                     @value-changed=${(ev: CustomEvent<{ value: { name?: string } }>) =>
                       this._rename(site, ev.detail.value.name ?? '')}
                   ></ha-form>
@@ -216,7 +207,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
                     <ha-icon .icon=${'mdi:tag-text-outline'}></ha-icon>
                   </button>`
               : html`<span class="label" @click=${() => this._toggleSite(sites, site, true)}
-                  >${this._siteLabel(site)}</span
+                  >${siteLabel(this.hass, site)}</span
                 >`
           }
         </div>

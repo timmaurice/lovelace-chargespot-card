@@ -143,6 +143,9 @@ export const supportedSensors = (hass?: HomeAssistant): string[] =>
     .filter(isPointSensor)
     .map((entry) => entry.entity_id);
 
+/** Every site the supported integrations know, from all their charging point sensors, under its default name. */
+export const knownSites = (hass: HomeAssistant): Station[] => groupStations(hass, supportedSensors(hass));
+
 /** A link that starts route guidance to the site in the chosen maps app. */
 export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
   const { latitude: lat, longitude: lon } = station;
@@ -383,9 +386,10 @@ export function freeTimeline(
     .sort((a, b) => a.t - b.t);
   const free = new Map<string, boolean>();
   const steps: [number, number][] = [];
+  let count = 0;
   for (const { id, t, free: isFree } of events) {
+    count += Number(isFree) - Number(free.get(id) ?? false);
     free.set(id, isFree);
-    const count = [...free.values()].filter(Boolean).length;
     if (steps.length && steps[steps.length - 1][0] === t) steps[steps.length - 1][1] = count;
     else steps.push([t, count]);
   }
