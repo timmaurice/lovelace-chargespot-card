@@ -3,7 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import { ChargeSpotCardConfig, HomeAssistant, LovelaceCardEditor } from './types.js';
 import { localize } from './localize';
 import styles from './styles/editor.styles.scss';
-import { describePoint, evseId, groupStations, PLUG_LABELS, Station, supportedSensors } from './chargespot-card';
+import { describePoint, evseId, groupStations, PLUG_LABELS, Station, supportedSensors } from './utils';
 import type { ChargeSpotBadgeConfig } from './chargespot-badge';
 
 const EDITOR_ELEMENT_NAME = 'chargespot-card-editor';

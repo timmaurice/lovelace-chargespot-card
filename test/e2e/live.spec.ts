@@ -25,7 +25,7 @@ test('follows a status change without a reload', async ({ page }) => {
   await setState(POINT, 'CHARGING', original.attributes);
   await expect(card.locator('.head .summary')).toHaveText('1 of 2 free');
   await expect(card.locator('.point .status').first()).toHaveText('Occupied');
-  await expect(card.locator('.point .since').first()).toHaveText('for < 1 min');
+  await expect(card.locator('.point .since').first()).toHaveText('< 1 min');
 
   await setState(POINT, 'unavailable', original.attributes);
   await expect(card.locator('.point .status').first()).toHaveText('No data');

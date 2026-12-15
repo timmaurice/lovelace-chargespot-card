@@ -1,0 +1,398 @@
+import { ChargeSpotCardConfig, Connector, HistoryStates, HassEntity, HomeAssistant } from './types.js';
+
+/** Integrations whose charging point sensors the card knows. */
+export const SUPPORTED_PLATFORMS: readonly string[] = ['chargecloud'];
+
+export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown' | 'no_data';
+
+// OCPI/OICP status names, which chargecloud and most public charging backends share.
+const STATUS_MAP: Record<string, Availability> = {
+  AVAILABLE: 'available',
+  CHARGING: 'occupied',
+  OCCUPIED: 'occupied',
+  BLOCKED: 'occupied',
+  RESERVED: 'occupied',
+  OUTOFORDER: 'out_of_order',
+  INOPERATIVE: 'out_of_order',
+};
+
+const PLUGS: Record<string, { label: string; icon: string }> = {
+  IEC_62196_T2: { label: 'Type 2', icon: 'mdi:ev-plug-type2' },
+  IEC_62196_T2_COMBO: { label: 'CCS', icon: 'mdi:ev-plug-ccs2' },
+  CHADEMO: { label: 'CHAdeMO', icon: 'mdi:ev-plug-chademo' },
+  TESLA: { label: 'Tesla', icon: 'mdi:ev-plug-tesla' },
+  DOMESTIC_F: { label: 'Schuko', icon: 'mdi:power-socket-eu' },
+};
+
+/** Plug names the card knows, for the editor's filter. */
+export const PLUG_LABELS = Object.values(PLUGS).map((p) => p.label);
+
+/** A connector's plug name, e.g. "CCS"; an unknown standard keeps its raw name. */
+const plugLabel = (c: Connector) => PLUGS[c.standard ?? '']?.label ?? c.standard ?? '';
+
+/** Whether a point has one connector with one of the wanted plugs and at least the minimum power. */
+export function pointMatches(stateObj: HassEntity, plugs: string[] = [], minPower = 0): boolean {
+  if (!plugs.length && !minPower) return true;
+  return connectorsOf(stateObj).some(
+    (c) => (!plugs.length || plugs.includes(plugLabel(c))) && (!minPower || Number(c.max_power) >= minPower),
+  );
+}
+
+export function availability(state: string | undefined): Availability {
+  // Home Assistant's own states, not the provider's: the integration has no answer to show.
+  if (state === undefined || state === 'unavailable' || state === 'unknown') return 'no_data';
+  return STATUS_MAP[state.toUpperCase()] ?? 'unknown';
+}
+
+/** The colour of a group of points: free when one is, occupied when one is busy, out of order when none works. */
+export function groupLevel(states: (string | undefined)[]): Availability {
+  const all = states.map(availability);
+  if (all.includes('available')) return 'available';
+  if (all.includes('occupied')) return 'occupied';
+  return all.includes('out_of_order') ? 'out_of_order' : 'unknown';
+}
+
+/**
+ * When a point took on its current availability, in ms, read from the recorder history (oldest first).
+ * Unlike `last_changed` this survives a Home Assistant restart, which only adds rows with the same state or a
+ * no-data gap. `atLeast` means the state is older than the history reaches.
+ */
+export function changedSince(
+  entries: { s: string; lu: number }[] | undefined,
+  current: Availability,
+): { since: number; atLeast: boolean } | undefined {
+  let since: number | undefined;
+  for (let i = (entries?.length ?? 0) - 1; i >= 0; i--) {
+    const status = availability(entries![i].s);
+    if (status === current) since = entries![i].lu * 1000;
+    else if (status !== 'no_data') return since === undefined ? undefined : { since, atLeast: false };
+  }
+  return since === undefined ? undefined : { since, atLeast: true };
+}
+
+export interface Station {
+  key: string;
+  name: string;
+  address: string;
+  latitude?: number;
+  longitude?: number;
+  points: { entityId: string; stateObj?: HassEntity }[];
+}
+
+/** Drops operator tags like "[LIS-K] " and turns "City |Street" into "City · Street". */
+export function cleanSiteName(name: string): string {
+  return (
+    name
+      .replace(/^\[[^\]]*\]\s*/, '')
+      .replace(/\s*\|\s*/g, ' · ')
+      .trim() || name
+  );
+}
+
+/** A link that opens the site in the chosen maps app, by coordinates when known, else by address. */
+export function mapUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
+  const { latitude: lat, longitude: lon } = station;
+  const hasPos = typeof lat === 'number' && typeof lon === 'number';
+  const query = encodeURIComponent(station.address || station.name);
+  if (provider === 'apple')
+    return `https://maps.apple.com/?q=${encodeURIComponent(station.name)}&${hasPos ? `ll=${lat},${lon}` : `address=${query}`}`;
+  if (provider === 'waze')
+    return hasPos ? `https://waze.com/ul?ll=${lat},${lon}&navigate=yes` : `https://waze.com/ul?q=${query}`;
+  return `https://www.google.com/maps/search/?api=1&query=${hasPos ? `${lat},${lon}` : query}`;
+}
+
+/** The sensors of every supported integration, in registry order. */
+export const supportedSensors = (hass?: HomeAssistant): string[] =>
+  Object.values(hass?.entities ?? {})
+    .filter((entry) => SUPPORTED_PLATFORMS.includes(entry.platform ?? '') && entry.entity_id.startsWith('sensor.'))
+    .map((entry) => entry.entity_id);
+
+/** A link that starts route guidance to the site in the chosen maps app. */
+export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
+  const { latitude: lat, longitude: lon } = station;
+  const hasPos = typeof lat === 'number' && typeof lon === 'number';
+  const dest = hasPos ? `${lat},${lon}` : encodeURIComponent(station.address || station.name);
+  if (provider === 'apple') return `https://maps.apple.com/?daddr=${dest}`;
+  if (provider === 'waze') return `https://waze.com/ul?${hasPos ? 'll' : 'q'}=${dest}&navigate=yes`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
+}
+
+/**
+ * Groups the configured charging points by the site they stand at, keeping the configured order.
+ * Points without an address each get their own group.
+ */
+export function groupStations(hass: HomeAssistant, entityIds: string[], names: Record<string, string> = {}): Station[] {
+  const stations = new Map<string, Station>();
+  for (const entityId of entityIds) {
+    const stateObj = hass.states[entityId];
+    const attrs = stateObj?.attributes ?? {};
+    const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
+    const city = [attrs.postal_code, attrs.city].filter(Boolean).join(' ');
+    const address = [street, city].filter(Boolean).join(', ');
+    const key = address || entityId;
+    if (!stations.has(key)) {
+      const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
+      const raw = device?.name || attrs.friendly_name || entityId;
+      // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
+      const shown = device?.name_by_user || cleanSiteName(raw);
+      // Own names are keyed by the site's address, which stays unique when two sites share a name.
+      const name = names[key] ?? shown;
+      const position = (v: unknown) => (typeof v === 'number' ? v : undefined);
+      stations.set(key, {
+        key,
+        name,
+        address,
+        latitude: position(attrs.latitude),
+        longitude: position(attrs.longitude),
+        points: [],
+      });
+    }
+    stations.get(key)!.points.push({ entityId, stateObj });
+  }
+  // Points of a site in EVSE order (01 before 02, 2 before 10); the sites keep the configured order.
+  const order = (p: Station['points'][number]) => evseId(hass, p.entityId, p.stateObj) ?? p.entityId;
+  for (const station of stations.values()) {
+    station.points.sort((a, b) => order(a).localeCompare(order(b), undefined, { numeric: true }));
+  }
+  return [...stations.values()];
+}
+
+/**
+ * The charging point's EVSE ID: an `evse_id` attribute if the provider sets one, else the device
+ * identifier of a supported integration (chargecloud keeps it only there).
+ */
+export function evseId(hass: HomeAssistant, entityId: string, stateObj?: HassEntity): string | undefined {
+  if (typeof stateObj?.attributes.evse_id === 'string') return stateObj.attributes.evse_id;
+  const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
+  return device?.identifiers?.find(([domain]) => SUPPORTED_PLATFORMS.includes(domain))?.[1];
+}
+
+/** An EVSE ID split before its last part, the point's number on site: "DE*TNK*E00136*" and "02". */
+export function splitEvseId(id: string): [string, string] {
+  const cut = Math.max(id.lastIndexOf('*'), id.lastIndexOf('-')) + 1;
+  return [id.slice(0, cut), id.slice(cut)];
+}
+
+/** The connectors attribute, or an empty list when a provider leaves it out or sends something else. */
+export function connectorsOf(stateObj?: HassEntity): Connector[] {
+  const connectors = stateObj?.attributes.connectors;
+  return Array.isArray(connectors) ? (connectors as Connector[]) : [];
+}
+
+/** The highest power of a point's connectors in kW (chargecloud reports kW), or undefined when none is known. */
+export function maxPowerKw(connectors: Connector[]): number | undefined {
+  const powers = connectors.map((c) => Number(c.max_power)).filter((p) => Number.isFinite(p) && p > 0);
+  return powers.length ? Math.max(...powers) : undefined;
+}
+
+/** What a point offers: its plugs, an icon for them and its power, e.g. "CCS · CHAdeMO", "150 kW DC". */
+export function describePoint(stateObj: HassEntity, language: string): { label: string; icon: string; power: string } {
+  const connectors = connectorsOf(stateObj);
+  const plugs = connectors.map(plugLabel).filter(Boolean);
+  const icon =
+    (connectors.length === 1 && PLUGS[connectors[0].standard ?? '']?.icon) ||
+    stateObj.attributes.icon ||
+    'mdi:ev-station';
+  const kw = maxPowerKw(connectors);
+  const current = connectors.some((c) => c.power_type === 'DC') ? 'DC' : connectors.length ? 'AC' : '';
+  const power = [kw ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(kw)} kW` : '', current]
+    .filter(Boolean)
+    .join(' ');
+  return { label: plugs.join(' · ') || stateObj.attributes.friendly_name || stateObj.entity_id, icon, power };
+}
+
+/** A site's points counted per kind (plugs and power), in the order the kinds first appear. */
+export function summarizeKinds(points: Station['points'], language: string) {
+  const kinds = new Map<string, ReturnType<typeof describePoint> & { free: number; total: number; states: string[] }>();
+  for (const { stateObj } of points) {
+    if (!stateObj) continue;
+    const kind = describePoint(stateObj, language);
+    const key = `${kind.label}|${kind.power}`;
+    if (!kinds.has(key)) kinds.set(key, { ...kind, free: 0, total: 0, states: [] });
+    const entry = kinds.get(key)!;
+    entry.total++;
+    entry.states.push(stateObj.state);
+    if (availability(stateObj.state) === 'available') entry.free++;
+  }
+  return [...kinds.values()].map(({ states, ...kind }) => ({ ...kind, level: groupLevel(states) }));
+}
+
+/** Latitude and longitude from an entity's attributes, as zones, persons and device trackers carry them. */
+export function positionOf(stateObj?: HassEntity): { latitude: number; longitude: number } | undefined {
+  const { latitude, longitude } = stateObj?.attributes ?? {};
+  return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : undefined;
+}
+
+/** Straight-line distance in km between two positions (haversine). */
+export function distanceKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** "350 m", "4.2 km", "12 km"; miles when Home Assistant uses imperial units. */
+export function formatDistance(km: number, language: string, imperial = false): string {
+  const fmt = (value: number, unit: string, digits: number) =>
+    new Intl.NumberFormat(language, {
+      style: 'unit',
+      unit,
+      unitDisplay: 'short',
+      maximumFractionDigits: digits,
+    }).format(value);
+  if (imperial) {
+    const miles = km / 1.609344;
+    return fmt(miles, 'mile', miles < 10 ? 1 : 0);
+  }
+  // Round first: 0.996 km is 1,000 m, which reads better as 1 km.
+  const metres = Math.max(10, Math.round(km * 100) * 10);
+  if (metres < 1000) return fmt(metres, 'meter', 0);
+  return fmt(km, 'kilometer', km < 10 ? 1 : 0);
+}
+
+export const freeCount = (station: Station) =>
+  station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
+
+export const stationLevel = (station: Station) => groupLevel(station.points.map((p) => p.stateObj?.state));
+
+/** The sites to show with their distance: full ones dropped and nearest first when the config asks for it. */
+export function arrangeStations(
+  stations: Station[],
+  origin: { latitude: number; longitude: number } | undefined,
+  { sort_by_distance, only_free }: Pick<ChargeSpotCardConfig, 'sort_by_distance' | 'only_free'>,
+): { station: Station; distance?: number }[] {
+  const shown = stations
+    // A missing entity forms a group without a state; it stays, so its warning is not hidden.
+    .filter((station) => !only_free || !station.points[0].stateObj || freeCount(station) > 0)
+    .map((station) => {
+      const { latitude, longitude } = station;
+      const there = latitude !== undefined && longitude !== undefined ? { latitude, longitude } : undefined;
+      return { station, distance: origin && there ? distanceKm(origin, there) : undefined };
+    });
+  if (sort_by_distance) shown.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
+  return shown;
+}
+
+/** A duration in its two largest units, e.g. "2 Std. 5 Min.", or only the largest ("2 Std.") when `short`. */
+export function formatDuration(ms: number, language: string, short = false): string {
+  const fmt = (value: number, unit: string) =>
+    value ? new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'short' }).format(value) : '';
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  if (!hours) return minutes ? fmt(minutes, 'minute') : `< ${fmt(1, 'minute')}`;
+  const parts =
+    hours < 24
+      ? [fmt(hours, 'hour'), fmt(minutes % 60, 'minute')]
+      : [fmt(Math.floor(hours / 24), 'day'), fmt(hours % 24, 'hour')];
+  return parts
+    .filter(Boolean)
+    .slice(0, short ? 1 : 2)
+    .join(' ');
+}
+
+/**
+ * How many of the given points were free (or had `status`) over time, as [time ms, count] steps from `start`,
+ * ending at `end`. Every point's first history entry is its state at `start`, so the count is complete from there on.
+ */
+export function freeTimeline(
+  history: HistoryStates,
+  entityIds: string[],
+  start: number,
+  end: number,
+  status: Availability = 'available',
+): [number, number][] {
+  const events = entityIds
+    .flatMap((id) =>
+      (history[id] ?? []).map((e) => ({
+        id,
+        t: Math.max(e.lu * 1000, start),
+        free: availability(e.s) === status,
+      })),
+    )
+    .sort((a, b) => a.t - b.t);
+  const free = new Map<string, boolean>();
+  const steps: [number, number][] = [];
+  for (const { id, t, free: isFree } of events) {
+    free.set(id, isFree);
+    const count = [...free.values()].filter(Boolean).length;
+    if (steps.length && steps[steps.length - 1][0] === t) steps[steps.length - 1][1] = count;
+    else steps.push([t, count]);
+  }
+  if (steps.length) steps.push([end, steps[steps.length - 1][1]]);
+  return steps;
+}
+
+/** A point's history as status spans from `start` to `end`; time before its first entry has no span. */
+export function statusSegments(
+  entries: { s: string; lu: number }[] = [],
+  start: number,
+  end: number,
+): { from: number; to: number; status: Availability }[] {
+  return entries
+    .map((e, i) => ({
+      from: Math.max(e.lu * 1000, start),
+      to: Math.min(entries[i + 1] ? entries[i + 1].lu * 1000 : end, end),
+      status: availability(e.s),
+    }))
+    .filter((s) => s.to > s.from);
+}
+
+/** Total and longest time occupied; a no-data gap (a restart) does not end an occupation. */
+export function occupiedStats(segments: { from: number; to: number; status: Availability }[]): {
+  total: number;
+  longest: number;
+} {
+  let total = 0;
+  let longest = 0;
+  let run = 0;
+  for (const s of segments) {
+    if (s.status === 'occupied') {
+      total += s.to - s.from;
+      run += s.to - s.from;
+      longest = Math.max(longest, run);
+    } else if (s.status !== 'no_data') run = 0;
+  }
+  return { total, longest };
+}
+
+/**
+ * The time-weighted average of a free-count timeline in `slots` equal slots from `start` to `end`.
+ * A slot before the timeline begins (a point added since) has no average: undefined.
+ */
+export function slotAverages(
+  steps: [number, number][],
+  start: number,
+  end: number,
+  slots: number,
+): (number | undefined)[] {
+  const width = (end - start) / slots;
+  return Array.from({ length: slots }, (_, i) => {
+    const from = start + i * width;
+    const to = from + width;
+    let covered = 0;
+    let sum = 0;
+    steps.forEach(([t, n], j) => {
+      const overlap = Math.min(steps[j + 1]?.[0] ?? end, to) - Math.max(t, from);
+      if (overlap > 0) {
+        covered += overlap;
+        sum += n * overlap;
+      }
+    });
+    return covered ? sum / covered : undefined;
+  });
+}
+
+/** Home Assistant's history API, without attributes: only the states are needed. */
+export function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
+  return hass.callWS<HistoryStates>({
+    type: 'history/history_during_period',
+    start_time: new Date(Date.now() - periodMs).toISOString(),
+    entity_ids: entityIds,
+    minimal_response: true,
+    no_attributes: true,
+  });
+}

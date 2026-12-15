@@ -1,7 +1,8 @@
 import { LitElement, html, css, nothing, TemplateResult, unsafeCSS } from 'lit';
 import styles from './styles/badge.styles.scss';
 import { property, state } from 'lit/decorators.js';
-import { ChargeSpotHistory, freeCount, groupStations, supportedSensors } from './chargespot-card';
+import { ChargeSpotHistory } from './history';
+import { freeCount, groupStations, stationLevel, supportedSensors } from './utils';
 import { localize } from './localize';
 import { HomeAssistant } from './types.js';
 
@@ -54,7 +55,7 @@ export class ChargeSpotBadge extends LitElement {
     const showName = this._config.show_name !== false;
     return html`
       <div
-        class="badge ${free ? 'available' : 'occupied'}"
+        class="badge ${stationLevel(site)}"
         role="button"
         tabindex="0"
         @click=${this._openHistory}

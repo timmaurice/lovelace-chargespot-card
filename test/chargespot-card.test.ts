@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LitElement } from 'lit';
+import { ChargeSpotCard } from '../src/chargespot-card';
 import {
   availability,
-  ChargeSpotCard,
   changedSince,
   cleanSiteName,
   distanceKm,
@@ -10,6 +10,7 @@ import {
   formatDistance,
   formatDuration,
   freeTimeline,
+  groupLevel,
   groupStations,
   mapUrl,
   navUrl,
@@ -21,7 +22,7 @@ import {
   splitEvseId,
   summarizeKinds,
   maxPowerKw,
-} from '../src/chargespot-card';
+} from '../src/utils';
 import {
   applySites,
   ChargeSpotBadgeEditor,
@@ -130,6 +131,8 @@ describe('formatDuration', () => {
     expect(formatDuration(125 * min, 'en')).toBe('2 hr 5 min');
     expect(formatDuration(120 * min, 'en')).toBe('2 hr');
     expect(formatDuration((26 * 60 + 10) * min, 'en')).toBe('1 day 2 hr');
+    expect(formatDuration(125 * min, 'en', true)).toBe('2 hr');
+    expect(formatDuration((26 * 60 + 10) * min, 'en', true)).toBe('1 day');
   });
 });
 
@@ -237,6 +240,15 @@ describe('site names and map links', () => {
   });
 });
 
+describe('groupLevel', () => {
+  it('is free with one free point, occupied with one busy, out of order only when none works', () => {
+    expect(groupLevel(['CHARGING', 'AVAILABLE'])).toBe('available');
+    expect(groupLevel(['CHARGING', 'OUTOFORDER'])).toBe('occupied');
+    expect(groupLevel(['OUTOFORDER', 'unavailable'])).toBe('out_of_order');
+    expect(groupLevel(['unavailable', undefined])).toBe('unknown');
+  });
+});
+
 describe('summarizeKinds', () => {
   it('counts free points per plug type and power, in order of appearance', () => {
     const points = ['sensor.a', 'sensor.b', 'sensor.e', 'sensor.missing'].map((entityId) => ({
@@ -341,7 +353,7 @@ describe('ChargeSpotCard', () => {
     expect(text).toContain('CCS · CHAdeMO');
     expect(text).toContain('150 kW DC');
     expect(text).toContain('Belegt');
-    expect(text).toMatch(/seit \d+ Std\./);
+    expect(text).toMatch(/\d+ Std\. Belegt/);
     expect(text).toContain('DE*BER*E0001*02');
     expect([...root.querySelectorAll('.evse-id strong')].map((s) => s.textContent)).toContain('02');
     const link = root.querySelector<HTMLAnchorElement>('a.address')!;
@@ -355,7 +367,8 @@ describe('ChargeSpotCard', () => {
     const root = await render({ entities: ['sensor.b'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (root.host as ChargeSpotCard).updateComplete;
-    expect(root.querySelector('.since')?.textContent).toBe('seit 6 Std.');
+    expect(root.querySelector('.since')?.textContent).toBe('6 Std.');
+    expect(root.querySelector('.since')?.getAttribute('title')).toBe('seit 6 Std.');
   });
 
   it('shows plugs and power on one line, or an own label first with the plugs on the second line', async () => {
@@ -391,11 +404,24 @@ describe('ChargeSpotCard', () => {
     expect(bars(root)).toEqual([...Array(18).fill(['available', '20']), ...Array(6).fill(['available', '11'])]);
     expect(root.querySelector('svg.trend rect:last-child title')?.textContent).toMatch(/im Schnitt 1 von 2 frei$/);
 
-    // A single point that is busy is "none free": red.
+    // A single point that is busy is "none free" but works: orange, like the count; red is for out of order.
     const single = await render({ entities: ['sensor.b'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (single.host as ChargeSpotCard).updateComplete;
-    expect(bars(single).slice(-6)).toEqual(Array(6).fill(['out_of_order', '2']));
+    expect(bars(single).slice(-6)).toEqual(Array(6).fill(['occupied', '2']));
+
+    // Out of order the whole slot: red.
+    Object.assign(history, {
+      'sensor.c': [
+        { s: 'AVAILABLE', lu: (now - 24 * hour) / 1000 },
+        { s: 'OUTOFORDER', lu: (now - 6 * hour) / 1000 },
+      ],
+    });
+    const broken = await render({ entities: ['sensor.c'] });
+    await new Promise((resolve) => setTimeout(resolve));
+    await (broken.host as ChargeSpotCard).updateComplete;
+    expect(bars(broken).slice(-6)).toEqual(Array(6).fill(['out_of_order', '2']));
+    delete (history as Record<string, unknown>)['sensor.c'];
   });
 
   it('spreads the bars over the configured period and can hide them', async () => {
@@ -511,7 +537,8 @@ describe('ChargeSpotCard', () => {
       'Alexanderplatz Berlin 1 von 2 frei',
       'Bahnhof 0 von 1 frei',
     ]);
-    expect(tiles[1].classList.contains('occupied')).toBe(true);
+    // Its only point is out of order: red, not the orange of a busy site.
+    expect(tiles[1].classList.contains('out_of_order')).toBe(true);
     tiles[0].click();
     const card = root.host as ChargeSpotCard;
     await card.updateComplete;

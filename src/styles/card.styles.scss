@@ -8,15 +8,19 @@
 }
 
 .head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'header trend summary'
+    'address address address';
   align-items: center;
-  gap: 8px;
+  column-gap: 8px;
 }
 
 .header {
   all: unset;
+  grid-area: header;
   box-sizing: border-box;
-  flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -51,7 +55,7 @@
 
 .trend-button {
   all: unset;
-  flex-shrink: 0;
+  grid-area: trend;
   display: flex;
   cursor: pointer;
   border-radius: 4px;
@@ -70,17 +74,18 @@
 
 .evse-id strong {
   color: var(--primary-text-color);
-  font-size: 1.2em;
+  font-weight: 500;
 }
 
 .evse-id {
   color: var(--secondary-text-color);
-  font-size: 0.8em;
+  font-size: 0.75em;
   font-family: var(--code-font-family, monospace);
   overflow-wrap: anywhere;
 }
 
 .address-row {
+  grid-area: address;
   display: flex;
   align-items: center;
   margin-bottom: 4px;
@@ -112,7 +117,8 @@
   content: none;
 }
 
-.navigate:hover {
+// Only the word: the link also holds the separator dot and the icon.
+.navigate:hover span {
   text-decoration: underline;
 }
 
@@ -246,14 +252,18 @@
 
 .state {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 .since {
   color: var(--secondary-text-color);
   font-size: 0.8em;
+}
+
+.summary {
+  grid-area: summary;
 }
 
 .status,
@@ -294,7 +304,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 56px;
+  // The card's border counts towards the 56px row, as in Home Assistant's tile card.
+  height: calc(56px - 2 * var(--ha-card-border-width, 1px));
   padding: 0 10px;
   border-radius: var(--ha-card-border-radius, 12px);
   cursor: pointer;
@@ -326,12 +337,15 @@
 }
 
 .tile-state {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--secondary-text-color);
   font-size: 12px;
   line-height: 16px;
 }
 
-@each $status in available, occupied {
+@each $status in available, occupied, out_of_order, unknown {
   .tile.#{$status} .tile-icon {
     color: var(--cs-#{$status});
     background: color-mix(in srgb, var(--cs-#{$status}) 20%, transparent);
@@ -348,10 +362,28 @@
   }
 }
 
-// Last, so it wins over the .trend-button rule above.
-// A narrow card (picker preview, a phone column) keeps the site name readable instead of the bars.
+// A narrow card (picker preview, a phone column) keeps the site name readable: the bars get a row of their own.
 @container (max-width: 340px) {
+  .head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'header summary'
+      'address address'
+      'trend trend';
+  }
+
   .trend-button {
-    display: none;
+    margin: 0 0 4px 28px;
+  }
+
+  .trend {
+    width: 100%;
+  }
+
+  // Beside the chip the duration would squeeze the plug and EVSE ID into extra lines.
+  .state {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 2px;
   }
 }

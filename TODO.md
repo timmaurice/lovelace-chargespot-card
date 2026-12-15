@@ -2,10 +2,6 @@
 
 Stand: 2026-12-15
 
-## Release 0.1.0
-
-- [ ] `0.1.0` taggen (Tim). Bis dahin schlägt der HACS-Validate-Workflow fehl, alle anderen Checks sind grün.
-
 ## Ideen für die Karte
 
 - [ ] „Meist frei um …“: typische Belegung pro Wochentag und Stunde aus der Historie (der Recorder hält standardmäßig 10 Tage, ENUM-Sensoren haben keine Langzeit-Statistik). Passt als Heatmap in den Verlaufs-Dialog.

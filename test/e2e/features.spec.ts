@@ -82,7 +82,8 @@ test('shows a tile per site at the height of the core tile card, and a tap opens
   const tiles = page.locator('chargespot-card .tile');
   await expect(tiles).toHaveCount(2, { timeout: 60_000 });
   await expect(tiles.locator('.tile-state')).toHaveText(['1 of 3 free', '2 of 2 free']);
-  expect((await tiles.first().boundingBox())?.height).toBe(56);
+  // 56px like the core tile card, with the card's 1px border top and bottom.
+  expect((await tiles.first().boundingBox())?.height).toBe(54);
 
   await tiles.nth(1).click();
   await expect(page.locator('chargespot-history dialog .dialog-title')).toHaveText('E2E Europaplatz');
