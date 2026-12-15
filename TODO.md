@@ -20,9 +20,16 @@ Stand: 2026-12-15
 
 ## Später
 
-- [ ] Weitere Anbieter: Plattform in `SUPPORTED_PLATFORMS`, Statusnamen in `STATUS_MAP`.
+- [ ] Österreich (ladestellen.at) live prüfen: braucht einen eigenen API-Schlüssel von ladestellen.at; danach das Beta im README streichen.
+- [ ] Weitere Anbieter: eine Datei in `src/vendors/` und in `src/vendors/index.ts` eintragen; Code, den mehrere teilen, nach `src/vendors/shared/`. Charge-Station-Map bringt schon eine eigene Karte mit, lohnt nicht.
 
 ## Erledigt
+
+- Schweiz (ich-tanke-strom.ch) und Österreich (ladestellen.at, Beta) über ihre „Favorite site“-Einträge; Titel-Zusammenfassung `title_summary`.
+
+- Public EV Chargers (MartinKist/ha-public-ev-chargers): OCPDB-Daten mit Tesla-Superchargern; Anbieter-Code je Datei in `src/vendors/`.
+
+- EnBW (kegelmeier/ha-enbw): Status-Sensoren pro Ladepunkt, Adresse und Position vom Stations-Sensor.
 
 - Karte: Standorte gruppiert und zuklappbar, Zusammenfassung pro Steckertyp, EVSE-ID, „Belegt seit“ aus der Historie, „Keine Daten“, Verlauf als Balken (an/aus, 1–168 h) mit Verlaufs-Dialog, Entfernung mit Sortierung und „nur freie“, Stecker- und Leistungsfilter, Navigieren (abschaltbar), Kachel-Layout in Tile-Größe, Badge, Animation bei Statuswechsel, Vorschlag im Karten-Picker.
 - Editor: Standorte ankreuzen und sortieren, Standorte und Ladepunkte benennen, Einstellungen in Gruppen, Kachel-Modus blendet unwirksame Optionen aus.

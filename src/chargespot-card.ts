@@ -14,6 +14,7 @@ import {
   arrangeStations,
   availability,
   changedSince,
+  cleanSiteName,
   describePoint,
   evseId,
   formatDistance,
@@ -24,15 +25,18 @@ import {
   mapUrl,
   navUrl,
   pointMatches,
+  pointState,
   positionOf,
   queryHistory,
+  reportedChange,
   slotAverages,
   splitEvseId,
   Station,
   stationLevel,
   summarizeKinds,
-  SUPPORTED_PLATFORMS,
+  isPointSensor,
   supportedSensors,
+  groupLevel,
 } from './utils';
 import './history';
 import styles from './styles/card.styles.scss';
@@ -208,8 +212,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   /** The picker suggests the card, with the point's whole site, for a charging point sensor of a supported integration. */
   public static getEntitySuggestion(hass: HomeAssistant, entityId: string): { config: Record<string, unknown> } | null {
-    const entry = hass?.entities?.[entityId];
-    if (!SUPPORTED_PLATFORMS.includes(entry?.platform ?? '') || !entityId.startsWith('sensor.')) return null;
+    if (!isPointSensor(hass?.entities?.[entityId])) return null;
     const site = groupStations(hass, supportedSensors(hass)).find((s) => s.points.some((p) => p.entityId === entityId));
     return {
       config: { type: `custom:${ELEMENT_NAME}`, entities: site ? site.points.map((p) => p.entityId) : [entityId] },
@@ -249,9 +252,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     let duration = '';
     let exact = '';
     if (status === 'occupied' || status === 'out_of_order') {
+      // The operator's own change time, where a provider sends one, beats the recorder's shorter memory.
+      const reported = reportedChange(stateObj);
       // A change newer than the last history fetch is not in it yet; last_changed has it then.
-      const fromHistory = changedSince(this._history[entityId], status);
-      const start = fromHistory?.since ?? Date.parse(stateObj.last_changed);
+      const fromHistory = reported === undefined ? changedSince(this._history[entityId], status) : undefined;
+      const start = reported ?? fromHistory?.since ?? Date.parse(stateObj.last_changed);
       duration = formatDuration(Date.now() - start, this.hass.language, true);
       exact = formatDuration(Date.now() - start, this.hass.language);
       // "At least" only when the history reaches back to the start of the period, not for a point added since.
@@ -348,7 +353,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           </span>
           <div class="address-row">
             ${
-              station.address
+              // EnBW names a site by its address: no need to show it twice.
+              station.address && cleanSiteName(station.address) !== station.name
                 ? html`<a
                     class="address"
                     href=${mapUrl(station, this._config.map_provider)}
@@ -405,12 +411,25 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     `;
   }
 
+  /** The title with one chip for all shown sites together, e.g. "47 of 62 free". */
+  private _renderTitle(stations: Station[]): TemplateResult {
+    const points = stations.flatMap((s) => s.points);
+    const free = stations.reduce((sum, s) => sum + freeCount(s), 0);
+    const level = groupLevel(points.map((p) => p.stateObj?.state));
+    return html`
+      <div class="card-header">
+        <span class="title">${this._config.title ?? ''}</span>
+        <span class="summary ${level}">${localize(this.hass, 'card.free', { free, total: points.length })}</span>
+      </div>
+    `;
+  }
+
   protected render(): TemplateResult {
     if (!this._config || !this.hass) return html``;
     const { plugs, min_power } = this._config;
     // Filtered points are left out entirely, so the counts and the trend cover only what fits the car.
     const entities = this._config.entities.filter(
-      (id) => !this.hass.states[id] || pointMatches(this.hass.states[id], plugs, min_power),
+      (id) => !this.hass.states[id] || pointMatches(pointState(this.hass, id)!, plugs, min_power),
     );
     const stations = groupStations(this.hass, entities, this._config.names);
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
@@ -421,8 +440,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       : stations.length
         ? 'card.none_free'
         : 'card.none_match';
+    const { title, title_summary } = this._config;
     return html`
-      <ha-card .header=${this._config.title}>
+      <ha-card .header=${title_summary ? undefined : title}>
+        ${title_summary ? this._renderTitle(shown.map((s) => s.station)) : nothing}
         <div class="card-content ${tile ? 'tiles' : ''}">
           ${
             shown.length

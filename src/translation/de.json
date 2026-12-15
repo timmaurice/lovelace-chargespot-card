@@ -25,6 +25,7 @@
   },
   "editor": {
     "title": "Titel",
+    "title_summary": "Freie Punkte aller Standorte im Titel zusammenfassen",
     "collapsed": "Standorte zugeklappt starten",
     "map_provider": "Karten-App für Adressen und Navigation",
     "map_providers": {

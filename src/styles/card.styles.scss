@@ -266,6 +266,32 @@
   grid-area: summary;
 }
 
+// Like ha-card's own header, which cannot hold the chip, with the sites' sum at the end.
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  color: var(--ha-card-header-color, var(--primary-text-color));
+  font-family: var(--ha-card-header-font-family, inherit);
+  font-size: var(--ha-card-header-font-size, 24px);
+  letter-spacing: -0.012em;
+  line-height: 48px;
+
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .summary {
+    font-size: 14px;
+    line-height: normal;
+  }
+}
+
 .status,
 .summary {
   white-space: nowrap;

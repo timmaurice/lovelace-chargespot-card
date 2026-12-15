@@ -4,9 +4,11 @@ import { ChargeSpotCard } from '../src/chargespot-card';
 import {
   availability,
   changedSince,
+  describePoint,
   cleanSiteName,
   distanceKm,
   evseId,
+  freeCount,
   formatDistance,
   formatDuration,
   freeTimeline,
@@ -22,6 +24,7 @@ import {
   splitEvseId,
   summarizeKinds,
   maxPowerKw,
+  supportedSensors,
 } from '../src/utils';
 import {
   applySites,
@@ -207,6 +210,7 @@ describe('site names and map links', () => {
   it('tidies provider names', () => {
     expect(cleanSiteName('[LIS-K] Auerstraße 23')).toBe('Auerstraße 23');
     expect(cleanSiteName('Breda |Backer en Ruebweg 2')).toBe('Breda · Backer en Ruebweg 2');
+    expect(cleanSiteName('Alexanderstr. 4, 10178 Berlin, DE')).toBe('Alexanderstr. 4, 10178 Berlin');
     expect(cleanSiteName('[X]')).toBe('[X]');
   });
 
@@ -237,6 +241,248 @@ describe('site names and map links', () => {
     expect(mapUrl(withoutPos)).toBe(
       'https://www.google.com/maps/search/?api=1&query=Alexanderplatz%201%2C%2010178%20Berlin',
     );
+  });
+});
+
+describe('EnBW (kegelmeier/ha-enbw)', () => {
+  const point1 = point('sensor.hbf_ladepunkt_1', 'AVAILABLE', {
+    evse_id: 'DE*ENB*E42*1',
+    plug_types: ['CCS (Typ 2)'],
+    max_power_kw: 150,
+  });
+  const point2 = point('sensor.hbf_ladepunkt_2', 'OUT_OF_SERVICE', {
+    evse_id: 'DE*ENB*E42*2',
+    plug_types: ['Typ 2', 'Typ 2'],
+    max_power_kw: 22,
+    status_changed_at: new Date(now - 5 * hour).toISOString(),
+  });
+  const entity = (entity_id: string, translation_key: string) => ({
+    entity_id,
+    device_id: 'e1',
+    platform: 'enbw',
+    translation_key,
+  });
+  const enbw: HomeAssistant = {
+    ...hass,
+    states: {
+      [point1.entity_id]: point1,
+      [point2.entity_id]: point2,
+      'sensor.hbf_available': point('sensor.hbf_available', '1'),
+      'binary_sensor.hbf_available': point('binary_sensor.hbf_available', 'on', {
+        address: 'Europaplatz 1, 10557 Berlin, DE',
+        latitude: 52.525,
+        longitude: 13.369,
+      }),
+    },
+    entities: {
+      [point1.entity_id]: entity(point1.entity_id, 'charge_point_status'),
+      [point2.entity_id]: entity(point2.entity_id, 'charge_point_status'),
+      'sensor.hbf_available': entity('sensor.hbf_available', 'available_charge_points'),
+      'binary_sensor.hbf_available': entity('binary_sensor.hbf_available', 'station_available'),
+    },
+    devices: { e1: { id: 'e1', name: 'Europaplatz 1, 10557 Berlin, DE', identifiers: [['enbw', 'enbw_42']] } },
+  };
+
+  it('takes only the point sensors, and the site from the station entity of the same device', () => {
+    expect(supportedSensors(enbw)).toEqual([point1.entity_id, point2.entity_id]);
+    expect(ChargeSpotCard.getEntitySuggestion(enbw, 'sensor.hbf_available')).toBeNull();
+    const [site] = groupStations(enbw, supportedSensors(enbw));
+    expect(site).toMatchObject({ name: 'Europaplatz 1, 10557 Berlin', latitude: 52.525, longitude: 13.369 });
+    expect(site.points.map((p) => p.entityId)).toEqual([point1.entity_id, point2.entity_id]);
+  });
+
+  it('reads plug names, power and status', () => {
+    expect(describePoint(point1, 'de')).toMatchObject({ label: 'CCS', icon: 'mdi:ev-plug-ccs2', power: '150 kW DC' });
+    expect(describePoint(point2, 'de')).toMatchObject({ label: 'Type 2', power: '22 kW AC' });
+    expect(availability('OUT_OF_SERVICE')).toBe('out_of_order');
+    expect(evseId(enbw, point2.entity_id, point2)).toBe('DE*ENB*E42*2');
+  });
+
+  it('takes the time since the change from the operator, and shows the address only once', async () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: [point1.entity_id, point2.entity_id] });
+    card.hass = enbw;
+    document.body.append(card);
+    await card.updateComplete;
+    const root = card.shadowRoot!;
+    // The recorder knows nothing about this point; the operator's time says 5 hours.
+    expect(root.querySelector('.since')?.textContent).toBe('5 Std.');
+    expect(root.querySelector('.address')).toBeNull();
+    card.remove();
+  });
+});
+
+describe('favorite sites (prusuino: ich-tanke-strom.ch, ladestellen.at)', () => {
+  // Translated states and no attributes on the point sensors; the site's sensor carries the details.
+  const site = point('sensor.charging_station_favorite_location_bahnhof_ab12', '1', {
+    count_total: 2,
+    street: 'Bahnhofplatz 1',
+    postal_code: '3011',
+    city: 'Bern',
+    latitude: 46.949,
+    longitude: 7.439,
+    connectors: [
+      {
+        evse_id: 'CH*ABC*E1',
+        status_raw: 'Available',
+        plug_types: ['CCS Combo 2 Plug (Cable Attached)'],
+        power_kw: 150,
+      },
+      { evse_id: 'CH*ABC*E2', status_raw: 'Occupied', plug_types: ['Type 2 Outlet'], power_kw: 22 },
+    ],
+  });
+  const one = point('sensor.charging_station_favorite_location_bahnhof_ab12_connector_1_status', 'Frei');
+  const two = point('sensor.charging_station_favorite_location_bahnhof_ab12_connector_2_status', 'Occupied');
+  const power = point('sensor.charging_station_favorite_location_bahnhof_ab12_connector_1_power_kw', '150');
+  const make = (platform: string, keys: boolean): HomeAssistant => {
+    const entity = (entity_id: string, translation_key: string) => ({
+      entity_id,
+      device_id: 's1',
+      platform,
+      ...(keys ? { translation_key } : {}),
+    });
+    return {
+      ...hass,
+      states: Object.fromEntries([site, one, two, power].map((s) => [s.entity_id, s])),
+      entities: {
+        [site.entity_id]: entity(site.entity_id, 'available'),
+        [one.entity_id]: entity(one.entity_id, 'connector_status'),
+        [two.entity_id]: entity(two.entity_id, 'connector_status'),
+        [power.entity_id]: entity(power.entity_id, 'connector_power'),
+      },
+      devices: { s1: { id: 's1', name: 'Charging Site Bahnhof Bern', identifiers: [[platform, 'x']] } },
+    };
+  };
+
+  for (const [platform, keys] of [
+    ['ich_tanke_strom', true],
+    ['ladestellen_at', false],
+  ] as const) {
+    it(`${platform}: takes the connector sensors and their details from the site`, () => {
+      const h = make(platform, keys);
+      expect(supportedSensors(h)).toEqual([one.entity_id, two.entity_id]);
+      const [station] = groupStations(h, supportedSensors(h));
+      expect(station).toMatchObject({ name: 'Bahnhof Bern', address: 'Bahnhofplatz 1, 3011 Bern', latitude: 46.949 });
+      const [a, b] = station.points.map((p) => p.stateObj!);
+      expect(evseId(h, one.entity_id, a)).toBe('CH*ABC*E1');
+      expect(describePoint(a, 'de')).toMatchObject({ label: 'CCS', power: '150 kW DC' });
+      expect(describePoint(b, 'de')).toMatchObject({ label: 'Type 2', power: '22 kW AC' });
+      expect(freeCount(station)).toBe(1);
+    });
+  }
+
+  it('reads their translated states', () => {
+    expect(availability('Frei')).toBe('available');
+    expect(availability('Besetzt')).toBe('occupied');
+    expect(availability('Occupée')).toBe('occupied');
+    expect(availability('Ausser Betrieb')).toBe('out_of_order');
+    expect(availability('Fuori servizio')).toBe('out_of_order');
+    expect(availability('Unbekannt')).toBe('unknown');
+  });
+
+  it('names the plugs of other countries', () => {
+    const plug = (name: string) => describePoint(point('sensor.x', 'Frei', { plug_types: [name] }), 'de').label;
+    expect(plug('CCS Combo 1 Plug (Cable Attached)')).toBe('CCS1');
+    expect(plug('Type 1 Connector (Cable Attached)')).toBe('Type 1');
+    expect(plug('Type J Swiss Standard')).toBe('Type J');
+    expect(plug('CCS (Typ 2)')).toBe('CCS');
+  });
+});
+
+describe('title_summary', () => {
+  it('sums up the free points of all sites in the title row', async () => {
+    const root = await render({ title: 'Berlin', title_summary: true, entities: ['sensor.a', 'sensor.b', 'sensor.c'] });
+    expect(root.querySelector('.card-header .title')?.textContent).toBe('Berlin');
+    const chip = root.querySelector('.card-header .summary');
+    expect(chip?.textContent?.trim()).toBe('1 von 3 frei');
+    expect(chip?.classList.contains('available')).toBe(true);
+    expect((root.querySelector('ha-card') as HTMLElement & { header?: string }).header).toBeUndefined();
+  });
+
+  it('leaves the title to ha-card without it', async () => {
+    const root = await render({ title: 'Berlin', entities: ['sensor.a'] });
+    expect(root.querySelector('.card-header')).toBeNull();
+    expect((root.querySelector('ha-card') as HTMLElement & { header?: string }).header).toBe('Berlin');
+  });
+});
+
+describe('Public EV Chargers (MartinKist/ha-public-ev-chargers)', () => {
+  const tesla = point('sensor.supercharger_charge_point_1', 'charging', {
+    evse_id: 'DE*TES*E1*1',
+    status_last_updated: new Date(now - 2 * hour).toISOString(),
+    max_power_kw: 250,
+    connectors: [{ standard: 'IEC_62196_T2_COMBO', format: 'CABLE', power_type: 'DC', max_power_kw: 250 }],
+  });
+  const broken = point('sensor.supercharger_charge_point_2', 'out_of_order', {
+    evse_id: 'DE*TES*E1*2',
+    connectors: [{ standard: 'IEC_62196_T2_COMBO', format: 'CABLE', power_type: 'DC', max_power_kw: 250 }],
+  });
+  const entity = (entity_id: string, translation_key: string) => ({
+    entity_id,
+    device_id: 'p1',
+    platform: 'public_ev_chargers',
+    translation_key,
+  });
+  const ocpdb: HomeAssistant = {
+    ...hass,
+    states: {
+      [tesla.entity_id]: tesla,
+      [broken.entity_id]: broken,
+      'sensor.supercharger_available_charge_points': point('sensor.supercharger_available_charge_points', '0', {
+        address: 'Invalidenstraße 1, 10115 Berlin',
+        latitude: 52.53,
+        longitude: 13.38,
+      }),
+    },
+    entities: {
+      [tesla.entity_id]: entity(tesla.entity_id, 'charge_point'),
+      [broken.entity_id]: entity(broken.entity_id, 'charge_point'),
+      'sensor.supercharger_available_charge_points': entity(
+        'sensor.supercharger_available_charge_points',
+        'available_charge_points',
+      ),
+    },
+    devices: { p1: { id: 'p1', name: 'Invalidenstraße 1, 10115 Berlin', identifiers: [['public_ev_chargers', '1']] } },
+  };
+
+  it('takes the point sensors with their lower-case states, plugs and power', () => {
+    expect(supportedSensors(ocpdb)).toEqual([tesla.entity_id, broken.entity_id]);
+    expect(availability('charging')).toBe('occupied');
+    expect(availability('out_of_order')).toBe('out_of_order');
+    expect(describePoint(tesla, 'de')).toMatchObject({ label: 'CCS', power: '250 kW DC' });
+    expect(pointMatches(tesla, ['CCS'], 150)).toBe(true);
+    const [site] = groupStations(ocpdb, supportedSensors(ocpdb));
+    expect(site).toMatchObject({ address: 'Invalidenstraße 1, 10115 Berlin', latitude: 52.53 });
+  });
+
+  it('takes the time since the change from the operator', async () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: [tesla.entity_id] });
+    card.hass = ocpdb;
+    document.body.append(card);
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('2 Std.');
+    card.remove();
+  });
+});
+
+describe('describePoint', () => {
+  it('names a plug once even when the point carries it several times', () => {
+    const ccs = { standard: 'IEC_62196_T2_COMBO', power_type: 'DC', max_power: 300 };
+    const three = point('sensor.x', 'AVAILABLE', { connectors: [ccs, ccs, ccs] });
+    expect(describePoint(three, 'de')).toEqual({ label: 'CCS', icon: 'mdi:ev-plug-ccs2', power: '300 kW DC' });
+    const mixed = point('sensor.x', 'AVAILABLE', {
+      connectors: [ccs, { standard: 'CHADEMO', power_type: 'DC', max_power: 50 }],
+    });
+    expect(describePoint(mixed, 'de').label).toBe('CCS · CHAdeMO');
+  });
+
+  it('lists the plugs in the same order whatever order the provider sends', () => {
+    const plugs = (...standards: string[]) =>
+      point('sensor.x', 'AVAILABLE', { connectors: standards.map((standard) => ({ standard, power_type: 'DC' })) });
+    expect(describePoint(plugs('CHADEMO', 'IEC_62196_T2_COMBO'), 'de').label).toBe('CCS · CHAdeMO');
+    expect(describePoint(plugs('IEC_62196_T2_COMBO', 'CHADEMO'), 'de').label).toBe('CCS · CHAdeMO');
+    expect(describePoint(plugs('NEMA_5_20', 'IEC_62196_T2'), 'de').label).toBe('Type 2 · NEMA_5_20');
   });
 });
 

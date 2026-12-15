@@ -3,7 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import { ChargeSpotCardConfig, HomeAssistant, LovelaceCardEditor } from './types.js';
 import { localize } from './localize';
 import styles from './styles/editor.styles.scss';
-import { describePoint, evseId, groupStations, PLUG_LABELS, Station, supportedSensors } from './utils';
+import { describePoint, evseId, groupStations, PLUG_LABELS, pointState, Station, supportedSensors } from './utils';
 import type { ChargeSpotBadgeConfig } from './chargespot-badge';
 
 const EDITOR_ELEMENT_NAME = 'chargespot-card-editor';
@@ -62,6 +62,7 @@ const group = (name: string, icon: string, schema: object[]) => ({
 // Tiles have no folding, trend bars or address links, so their options are left out.
 const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
   { name: 'title', selector: { text: {} } },
+  { name: 'title_summary', selector: { boolean: {} } },
   { name: 'layout', required: true, selector: select(hass, 'layouts', LAYOUTS) },
   ...(config.layout === 'tile'
     ? []
@@ -111,6 +112,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
       entities: changes.entities ?? this._config.entities ?? [],
     };
     if (!config.title) delete config.title;
+    if (!config.title_summary) delete config.title_summary;
     if (!config.collapsed) delete config.collapsed;
     if (config.trend !== false) delete config.trend;
     if (config.navigate !== false) delete config.navigate;
@@ -166,7 +168,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
   }
 
   private _pointLabel(entityId: string): string {
-    const stateObj = this.hass.states[entityId];
+    const stateObj = pointState(this.hass, entityId);
     const id = stateObj && evseId(this.hass, entityId, stateObj);
     const plugs = stateObj && describePoint(stateObj, this.hass.language).label;
     return [id ?? entityId, plugs].filter(Boolean).join(' · ');

@@ -9,7 +9,7 @@ export default tseslint.config(
   {
     // The built bundle, the e2e Home Assistant's config, and the artefacts Playwright writes
     // (its trace viewer ships minified browser code that fails every rule).
-    ignores: ['dist/', 'test/e2e/ha-config/', 'playwright-report/', 'test-results/'],
+    ignores: ['dist/', 'test/ha-config/', 'test/e2e/ha-config/', 'playwright-report/', 'test-results/'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

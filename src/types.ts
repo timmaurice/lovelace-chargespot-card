@@ -37,6 +37,7 @@ export interface HassEntityRegistryDisplayEntry {
   entity_id: string;
   device_id?: string;
   platform?: string;
+  translation_key?: string;
 }
 
 export interface LovelaceCard extends HTMLElement {
@@ -57,6 +58,8 @@ export interface LovelaceCardEditor extends HTMLElement {
 
 export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   title?: string;
+  /** Sum up the free points of all shown sites in the title row. */
+  title_summary?: boolean;
   entities: string[];
   /** Sites start folded to their header; a tap on the header unfolds them. */
   collapsed?: boolean;
@@ -75,7 +78,7 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   sort_by_distance?: boolean;
   /** Hide sites without a free point. */
   only_free?: boolean;
-  /** Only points with one of these plugs ("Type 2", "CCS", "CHAdeMO", "Tesla", "Schuko"). */
+  /** Only points with one of these plugs ("Type 2", "CCS", "CHAdeMO", "Type 1", "CCS1", "Tesla", "Schuko", "Type J"). */
   plugs?: string[];
   /** Only points with a connector of at least this power in kW (together with `plugs`, the same connector). */
   min_power?: number;
@@ -89,6 +92,26 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
 export type HistoryStates = Record<string, { s: string; lu: number }[]>;
 
 /** One plug of a charging point, as the chargecloud integration lists it in `connectors`. */
+export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown' | 'no_data';
+
+/** What the card needs to know about one integration; see src/vendors. */
+export interface Vendor {
+  /** The integration's domain, as the entity registry names its platform. */
+  platform: string;
+  /** Which of its sensors are charge points, when it also makes others (counts, power); all sensors without. */
+  isPoint?: (entry: HassEntityRegistryDisplayEntry) => boolean;
+  /** Status names beyond the OCPI ones every provider shares. */
+  statuses?: Record<string, Availability>;
+  /** The connectors from the point's attributes, when it has no `connectors` attribute in the card's form. */
+  connectors?: (attributes: HassEntity['attributes']) => Connector[] | undefined;
+  /** When the status last changed according to the operator, as an ISO time. */
+  changedAt?: (attributes: HassEntity['attributes']) => string | undefined;
+  /** Attributes a point lacks, gathered elsewhere (e.g. from its site's sensor), with the point's own winning. */
+  details?: (hass: HomeAssistant, entityId: string) => HassEntity['attributes'] | undefined;
+  /** Tidies a site name the integration sends. */
+  siteName?: (name: string) => string;
+}
+
 export interface Connector {
   standard?: string;
   power_type?: string;

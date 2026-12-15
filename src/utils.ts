@@ -1,9 +1,32 @@
-import { ChargeSpotCardConfig, Connector, HistoryStates, HassEntity, HomeAssistant } from './types.js';
+import {
+  Availability,
+  ChargeSpotCardConfig,
+  Connector,
+  HassEntityRegistryDisplayEntry,
+  HistoryStates,
+  HassEntity,
+  HomeAssistant,
+} from './types.js';
+import { VENDORS } from './vendors/index.js';
 
-/** Integrations whose charging point sensors the card knows. */
-export const SUPPORTED_PLATFORMS: readonly string[] = ['chargecloud'];
+export type { Availability };
 
-export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown' | 'no_data';
+export const SUPPORTED_PLATFORMS: readonly string[] = VENDORS.map((v) => v.platform);
+
+/** Whether an entity is one charging point of a supported integration. */
+export function isPointSensor(entry?: HassEntityRegistryDisplayEntry): boolean {
+  const vendor = VENDORS.find((v) => v.platform === entry?.platform);
+  if (!vendor || !entry?.entity_id.startsWith('sensor.')) return false;
+  return vendor.isPoint?.(entry) ?? true;
+}
+
+/** A point's state with the attributes its provider keeps elsewhere filled in; undefined while it is missing. */
+export function pointState(hass: HomeAssistant, entityId: string): HassEntity | undefined {
+  const stateObj = hass.states[entityId];
+  const platform = hass.entities?.[entityId]?.platform;
+  const extra = stateObj && VENDORS.find((v) => v.platform === platform)?.details?.(hass, entityId);
+  return extra ? { ...stateObj, attributes: { ...extra, ...stateObj.attributes } } : stateObj;
+}
 
 // OCPI/OICP status names, which chargecloud and most public charging backends share.
 const STATUS_MAP: Record<string, Availability> = {
@@ -14,14 +37,18 @@ const STATUS_MAP: Record<string, Availability> = {
   RESERVED: 'occupied',
   OUTOFORDER: 'out_of_order',
   INOPERATIVE: 'out_of_order',
+  ...Object.assign({}, ...VENDORS.map((v) => v.statuses)),
 };
 
 const PLUGS: Record<string, { label: string; icon: string }> = {
   IEC_62196_T2: { label: 'Type 2', icon: 'mdi:ev-plug-type2' },
   IEC_62196_T2_COMBO: { label: 'CCS', icon: 'mdi:ev-plug-ccs2' },
   CHADEMO: { label: 'CHAdeMO', icon: 'mdi:ev-plug-chademo' },
+  IEC_62196_T1: { label: 'Type 1', icon: 'mdi:ev-plug-type1' },
+  IEC_62196_T1_COMBO: { label: 'CCS1', icon: 'mdi:ev-plug-ccs1' },
   TESLA: { label: 'Tesla', icon: 'mdi:ev-plug-tesla' },
   DOMESTIC_F: { label: 'Schuko', icon: 'mdi:power-socket-eu' },
+  DOMESTIC_J: { label: 'Type J', icon: 'mdi:power-socket-ch' },
 };
 
 /** Plug names the card knows, for the editor's filter. */
@@ -81,12 +108,7 @@ export interface Station {
 
 /** Drops operator tags like "[LIS-K] " and turns "City |Street" into "City · Street". */
 export function cleanSiteName(name: string): string {
-  return (
-    name
-      .replace(/^\[[^\]]*\]\s*/, '')
-      .replace(/\s*\|\s*/g, ' · ')
-      .trim() || name
-  );
+  return VENDORS.reduce((n, v) => v.siteName?.(n) ?? n, name).trim() || name;
 }
 
 /** A link that opens the site in the chosen maps app, by coordinates when known, else by address. */
@@ -104,7 +126,7 @@ export function mapUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
 /** The sensors of every supported integration, in registry order. */
 export const supportedSensors = (hass?: HomeAssistant): string[] =>
   Object.values(hass?.entities ?? {})
-    .filter((entry) => SUPPORTED_PLATFORMS.includes(entry.platform ?? '') && entry.entity_id.startsWith('sensor.'))
+    .filter(isPointSensor)
     .map((entry) => entry.entity_id);
 
 /** A link that starts route guidance to the site in the chosen maps app. */
@@ -123,9 +145,22 @@ export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
  */
 export function groupStations(hass: HomeAssistant, entityIds: string[], names: Record<string, string> = {}): Station[] {
   const stations = new Map<string, Station>();
+  // EnBW keeps the address and position on the station's own entity, not on its points: look on the device.
+  const deviceSites = new Map<string, HassEntity['attributes']>();
+  const deviceSite = (deviceId: string) => {
+    if (!deviceSites.has(deviceId)) {
+      const sibling = Object.values(hass.entities ?? {}).find(
+        (e) => e.device_id === deviceId && typeof hass.states[e.entity_id]?.attributes.address === 'string',
+      );
+      deviceSites.set(deviceId, sibling ? hass.states[sibling.entity_id].attributes : {});
+    }
+    return deviceSites.get(deviceId)!;
+  };
   for (const entityId of entityIds) {
-    const stateObj = hass.states[entityId];
-    const attrs = stateObj?.attributes ?? {};
+    const stateObj = pointState(hass, entityId);
+    const own = stateObj?.attributes ?? {};
+    const deviceId = hass.entities?.[entityId]?.device_id;
+    const attrs = typeof own.address !== 'string' && deviceId ? { ...deviceSite(deviceId), ...own } : own;
     const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
     const city = [attrs.postal_code, attrs.city].filter(Boolean).join(' ');
     const address = [street, city].filter(Boolean).join(', ');
@@ -173,10 +208,27 @@ export function splitEvseId(id: string): [string, string] {
   return [id.slice(0, cut), id.slice(cut)];
 }
 
-/** The connectors attribute, or an empty list when a provider leaves it out or sends something else. */
+/**
+ * The point's connectors in the card's form: a provider's own form translated by its file in src/vendors,
+ * else the `connectors` attribute. Empty when a provider leaves them out or sends something else.
+ */
 export function connectorsOf(stateObj?: HassEntity): Connector[] {
-  const connectors = stateObj?.attributes.connectors;
-  return Array.isArray(connectors) ? (connectors as Connector[]) : [];
+  const attributes = stateObj?.attributes ?? {};
+  // A provider's own form first: one may send a `connectors` attribute that differs from the card's.
+  for (const vendor of VENDORS) {
+    const connectors = vendor.connectors?.(attributes);
+    if (connectors) return connectors;
+  }
+  return Array.isArray(attributes.connectors) ? (attributes.connectors as Connector[]) : [];
+}
+
+/** When the point's status last changed according to its operator, in ms, or undefined when no provider says. */
+export function reportedChange(stateObj: HassEntity): number | undefined {
+  for (const vendor of VENDORS) {
+    const time = Date.parse(vendor.changedAt?.(stateObj.attributes) ?? '');
+    if (!Number.isNaN(time)) return time;
+  }
+  return undefined;
 }
 
 /** The highest power of a point's connectors in kW (chargecloud reports kW), or undefined when none is known. */
@@ -188,11 +240,12 @@ export function maxPowerKw(connectors: Connector[]): number | undefined {
 /** What a point offers: its plugs, an icon for them and its power, e.g. "CCS · CHAdeMO", "150 kW DC". */
 export function describePoint(stateObj: HassEntity, language: string): { label: string; icon: string; power: string } {
   const connectors = connectorsOf(stateObj);
-  const plugs = connectors.map(plugLabel).filter(Boolean);
-  const icon =
-    (connectors.length === 1 && PLUGS[connectors[0].standard ?? '']?.icon) ||
-    stateObj.attributes.icon ||
-    'mdi:ev-station';
+  // A pillar can carry the same plug several times: "CCS", not "CCS · CCS · CCS".
+  // In the card's fixed order: providers list the same pillar's plugs either way round.
+  const rank = (label: string) => (PLUG_LABELS.indexOf(label) + PLUG_LABELS.length + 1) % (PLUG_LABELS.length + 1);
+  const plugs = [...new Set(connectors.map(plugLabel).filter(Boolean))].sort((a, b) => rank(a) - rank(b));
+  const standards = [...new Set(connectors.map((c) => c.standard ?? ''))];
+  const icon = (standards.length === 1 && PLUGS[standards[0]]?.icon) || stateObj.attributes.icon || 'mdi:ev-station';
   const kw = maxPowerKw(connectors);
   const current = connectors.some((c) => c.power_type === 'DC') ? 'DC' : connectors.length ? 'AC' : '';
   const power = [kw ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(kw)} kW` : '', current]

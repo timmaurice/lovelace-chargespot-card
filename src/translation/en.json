@@ -25,6 +25,7 @@
   },
   "editor": {
     "title": "Title",
+    "title_summary": "Sum up the free points of all sites in the title",
     "collapsed": "Start sites collapsed",
     "map_provider": "Maps app for addresses and navigation",
     "map_providers": {
