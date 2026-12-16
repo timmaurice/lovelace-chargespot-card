@@ -1661,6 +1661,15 @@ describe('ChargeSpotCard', () => {
     card.remove();
   });
 
+  it('asks for the full width for the list and compact rows, half for tiles', () => {
+    const grid = (layout?: 'list' | 'tile' | 'compact') => {
+      const card = document.createElement('chargespot-card') as ChargeSpotCard;
+      card.setConfig({ type: 'custom:chargespot-card', entities: [], ...(layout ? { layout } : {}) });
+      return card.getGridOptions().columns;
+    };
+    expect([grid(), grid('compact'), grid('tile')]).toEqual([12, 12, 6]);
+  });
+
   it('registers itself in the card picker', () => {
     expect(window.customCards?.some((c) => c.type === 'chargespot-card')).toBe(true);
   });

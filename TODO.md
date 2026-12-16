@@ -31,6 +31,8 @@ As of: 2026-12-15
 
 ## Done
 
+- Sections view: the list and compact rows ask for the full width (12 columns, at least 6); tiles stay half wide like Home Assistant's tile card.
+
 - A point without data shows its own name ("Charger 2") and no station ID as EVSE ID; only chargecloud's device identifier is an EVSE ID.
 
 - EVSE IDs: the bold end is the shortest one unique within the site (with the pillar where pillars count from 1, as at EnBW parks); the history dialog names a point by that end ("CCS · E903075*1").

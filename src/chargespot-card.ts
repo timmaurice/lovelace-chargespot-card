@@ -288,9 +288,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   public getGridOptions(): LovelaceGridOptions {
-    // Tiles and compact rows are one line per site.
-    const tile = this._config?.layout === 'tile' || this._config?.layout === 'compact';
-    return { columns: 6, min_columns: tile ? 3 : 4, rows: 'auto', min_rows: tile ? 1 : 2 };
+    const layout = this._config?.layout ?? 'list';
+    // Tiles are half wide like Home Assistant's tile card; the list and compact rows need the width for names.
+    if (layout === 'tile') return { columns: 6, min_columns: 3, rows: 'auto', min_rows: 1 };
+    return { columns: 12, min_columns: 6, rows: 'auto', min_rows: layout === 'compact' ? 1 : 2 };
   }
 
   private _toggle(key: string): void {
