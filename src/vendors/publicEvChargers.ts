@@ -23,5 +23,6 @@ export const publicEvChargers: Vendor = {
     siblings(hass, entityId).some(
       (e) => e.translation_key === 'realtime_data_outdated' && hass.states[e.entity_id]?.state === 'on',
     ),
-  changedAt: ({ status_last_updated }) => (typeof status_last_updated === 'string' ? status_last_updated : undefined),
+  // No `changedAt`: its `status_last_updated` lies minutes to hours before the change Home Assistant sees (25 min
+  // to 2 h at Tesla on 2026-12-16), so "occupied for" and "just freed" go by the recorder, like the history dialog.
 };

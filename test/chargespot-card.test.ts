@@ -940,13 +940,15 @@ describe('Public EV Chargers (MartinKist/ha-public-ev-chargers)', () => {
     card.remove();
   });
 
-  it('takes the time since the change from the operator', async () => {
+  it("takes the time since the change from Home Assistant, not the source's lagging status_last_updated", async () => {
+    // The source says 2 h ago; Home Assistant saw the change 20 minutes ago, as the history dialog shows it.
+    const seen = { ...tesla, last_changed: new Date(now - 20 * 60_000).toISOString() };
     const card = document.createElement('chargespot-card') as ChargeSpotCard;
     card.setConfig({ type: 'custom:chargespot-card', entities: [tesla.entity_id] });
-    card.hass = ocpdb;
+    card.hass = { ...ocpdb, states: { ...ocpdb.states, [tesla.entity_id]: seen } };
     document.body.append(card);
     await card.updateComplete;
-    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('2 Std.');
+    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('20 Min.');
     card.remove();
   });
 });

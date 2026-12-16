@@ -31,6 +31,8 @@ As of: 2026-12-15
 
 ## Done
 
+- Public EV Chargers: "occupied for" and "just freed" go by the recorder, not `status_last_updated` (minutes to hours older than the change Home Assistant sees).
+
 - Sections view: the list and compact rows ask for the full width (12 columns, at least 6); tiles stay half wide like Home Assistant's tile card.
 
 - A point without data shows its own name ("Charger 2") and no station ID as EVSE ID; only chargecloud's device identifier is an EVSE ID.

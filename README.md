@@ -104,7 +104,7 @@ A second integration for the same EnBW data, one entry per station. It needs the
 <details>
 <summary><b>Public EV Chargers</b></summary>
 
-One entry, with every location as a sub-entry. Add a location on the map, by address or operator (e.g. `Tesla`), or by its OCPDB ID. The card takes the address and position from the location's own sensors and names the site after its operator (e.g. "Tesla"). When the source sent no fresh status for a while, the site says "data outdated". Like EnBW it knows when a point's status changed, so "occupied for" is right from the start.
+One entry, with every location as a sub-entry. Add a location on the map, by address or operator (e.g. `Tesla`), or by its OCPDB ID. The card takes the address and position from the location's own sensors and names the site after its operator (e.g. "Tesla"). When the source sent no fresh status for a while, the site says "data outdated". "Occupied for" and "just freed" count from when Home Assistant saw the change: the source's own change time is often minutes to hours older than that.
 
 </details>
 
