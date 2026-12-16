@@ -518,15 +518,18 @@ export function siteSegments(history: HistoryStates, entityIds: string[], start:
   return toSpans(marks, start, end);
 }
 
+/** The share of free points at which the scale is yellow: above it the colour runs to green, below it to red. */
+const YELLOW_AT = 0.25;
+
 /**
- * The colour for a share of free points: green when all are free, yellow at half, red when none is. Mixed in OKLCH,
- * so the steps between stay clear instead of turning olive.
+ * The colour for a share of free points: green when all are free, yellow when a quarter is, red when none is.
+ * Mixed in OKLCH, so the steps between stay clear instead of turning olive.
  */
 export function freeShade(free: number): string {
-  const taken = 1 - free;
-  return taken <= 0.5
-    ? `color-mix(in oklch, var(--cs-occupied) ${taken * 200}%, var(--cs-available))`
-    : `color-mix(in oklch, var(--cs-out_of_order) ${(taken - 0.5) * 200}%, var(--cs-occupied))`;
+  const percent = (x: number) => `${Math.round(x * 1000) / 10}%`;
+  return free >= YELLOW_AT
+    ? `color-mix(in oklch, var(--cs-occupied) ${percent((1 - free) / (1 - YELLOW_AT))}, var(--cs-available))`
+    : `color-mix(in oklch, var(--cs-out_of_order) ${percent((YELLOW_AT - free) / YELLOW_AT)}, var(--cs-occupied))`;
 }
 
 /** Per slot from `start` to `end`, the time-weighted share of a site's points that were free; undefined without data. */

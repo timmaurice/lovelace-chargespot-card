@@ -719,8 +719,10 @@ describe('title_summary', () => {
     const chip = root.querySelector('.card-header .summary');
     expect(chip?.textContent?.trim()).toBe('1 von 3 frei');
     expect(chip?.classList.contains('available')).toBe(true);
-    // Coloured like the tiles: a third free is between yellow and red.
-    expect(chip?.getAttribute('style')).toMatch(/^--cs-shade: color-mix\(in oklch, var\(--cs-out_of_order\) 33\.3/);
+    // Coloured like the tiles: a third free is nearly yellow (yellow sits at a quarter free).
+    expect(chip?.getAttribute('style')).toBe(
+      '--cs-shade: color-mix(in oklch, var(--cs-occupied) 88.9%, var(--cs-available))',
+    );
     expect((root.querySelector('ha-card') as HTMLElement & { header?: string }).header).toBeUndefined();
   });
 
@@ -1107,7 +1109,8 @@ describe('ChargeSpotCard', () => {
     [...root.querySelectorAll('svg.trend rect')].map((r) => [r.getAttribute('style'), r.getAttribute('height')]);
   const shade = (mix: string) => `fill: color-mix(in oklch, ${mix})`;
   const green = shade('var(--cs-occupied) 0%, var(--cs-available)');
-  const yellow = shade('var(--cs-occupied) 100%, var(--cs-available)');
+  // Half free is two thirds of the way to yellow, which sits at a quarter free.
+  const yellow = shade('var(--cs-occupied) 66.7%, var(--cs-available)');
   const red = shade('var(--cs-out_of_order) 100%, var(--cs-occupied)');
 
   it('draws 24 bars of the average free count from the recorder history', async () => {
@@ -1115,7 +1118,7 @@ describe('ChargeSpotCard', () => {
     const root = await render({ entities: ['sensor.a', 'sensor.b'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (root.host as ChargeSpotCard).updateComplete;
-    // Both free until 6 h ago, then one: full green bars, then half bars in yellow, like the dialog's site timeline.
+    // Both free until 6 h ago, then one: full green bars, then half bars, mostly yellow, like the dialog's site timeline.
     expect(bars(root)).toEqual([...Array(18).fill([green, '20']), ...Array(6).fill([yellow, '11'])]);
     expect(root.querySelector('svg.trend rect:last-child title')?.textContent).toMatch(/im Schnitt 1 von 2 frei$/);
 
@@ -1308,9 +1311,9 @@ describe('ChargeSpotCard', () => {
     ]);
     // Its only point is out of order: red, not the orange of a busy site.
     expect(tiles[1].classList.contains('out_of_order')).toBe(true);
-    // A working site's icon takes its share of free points as colour (half free: yellow); out of order keeps red.
+    // A working site's icon takes its share of free points as colour (half free: mostly yellow); out of order keeps red.
     expect(tiles[0].getAttribute('style')).toBe(
-      '--cs-shade: color-mix(in oklch, var(--cs-occupied) 100%, var(--cs-available))',
+      '--cs-shade: color-mix(in oklch, var(--cs-occupied) 66.7%, var(--cs-available))',
     );
     expect(tiles[1].getAttribute('style')).toBeNull();
     tiles[0].click();
@@ -1335,7 +1338,7 @@ describe('ChargeSpotCard', () => {
     const stops = [...lanes[0].querySelectorAll('stop')].map((stop) => stop.getAttribute('style'));
     expect(stops).toHaveLength(48);
     expect(stops[0]).toBe('stop-color: color-mix(in oklch, var(--cs-occupied) 0%, var(--cs-available))');
-    expect(stops[47]).toBe('stop-color: color-mix(in oklch, var(--cs-occupied) 100%, var(--cs-available))');
+    expect(stops[47]).toBe('stop-color: color-mix(in oklch, var(--cs-occupied) 66.7%, var(--cs-available))');
     expect(lanes[0].querySelector('rect.hit:last-child')?.getAttribute('data-tip')).toMatch(/im Schnitt 1 von 2 frei$/);
     expect(lanes.map((l) => l.querySelector('.dot')?.getAttribute('class'))).toEqual([
       undefined,
@@ -1593,8 +1596,8 @@ describe('ChargeSpotBadge', () => {
     const root = await badge({});
     expect(text(root)).toBe('Alexanderplatz Berlin 1 von 2 frei');
     expect(root.querySelector('.badge')!.classList.contains('available')).toBe(true);
-    // Half free: the icon turns yellow, like the card's bars.
-    expect(root.querySelector('.badge')!.getAttribute('style')).toContain('var(--cs-occupied) 100%');
+    // Half free: the icon is mostly yellow, like the card's bars.
+    expect(root.querySelector('.badge')!.getAttribute('style')).toContain('var(--cs-occupied) 66.7%');
   });
 
   it('takes an own name, can hide it, and warns about a missing entity', async () => {

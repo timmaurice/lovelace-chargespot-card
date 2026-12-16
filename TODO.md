@@ -8,6 +8,14 @@ As of: 2026-12-15
 - [ ] "Likely free soon": estimate a point's typical charging time from the history, clearly labelled as an estimate.
 - [ ] Compact list variant: one row per site with name, "3 of 8 free" and a mini trend.
 - [ ] Map view: sites as dots, coloured by occupancy.
+- [ ] Nearby mode: the card builds its sites from the car's position instead of `entities`, e.g. `nearby_from: device_tracker.…` and `nearby_radius: 2000`.
+  - Source first: chargecloud's location search (`https://app.chargecloud.de/emobility:ocpi/<operator>/app/2.0/locations?latitude=…&longitude=…&radius=…`, maingau tenant `606a0da0dfdd338ee4134605653d4fd8`). Live status, no key, allows browser requests (CORS `*`); covers maingau's roaming network only.
+  - Many operators in one: OCPDB (`https://api.mobidata-bw.de/ocpdb/api/public/v1/locations?lat=…&lon=…&radius=…`, the source of Public EV Chargers) merges Germany's AFIR feeds from Mobilithek (`datex2_*` sources: Tesla, EnBW, eco-movement, e-clearing.net, chargecloud, EWE …) plus the static Bundesnetzagentur register (`bnetza_api`, no status). Open, no key, CORS `*`. Freshness differs by source: Tesla within minutes, EnBW and eco-movement (Ionity) were hours old on 2026-12-16; check `last_updated` per point and grey out stale ones. Probably the better first source, chargecloud as a fallback.
+  - Not usable from the card: EnBW's map API answers 403 to any origin but enbw.com. Commercial with live data: TomTom EV Charging Stations Availability (key, refresh every 3 min, free tier unclear), HERE EV Charge Points (contract).
+  - Later maybe Open Charge Map (`https://api.openchargemap.io/v3/poi`) for points chargecloud does not know: CORS allowed, but needs an own API key (it would sit in the card config, readable by everyone with the dashboard) and has no live status, so those points stay grey. Rarely has EVSE IDs, so merging means matching by address and position.
+  - Refresh every few minutes and when the car has moved a few hundred metres; keep the radius small, every open dashboard queries on its own.
+  - Limits to document: no recorder history (no bars, no history dialog, no "occupied since"); the browser sends the car's position to chargecloud on every refresh, so it must be an explicit choice; not an official API.
+  - Alternative: an integration of its own that creates sensors for the points near the car (with history), outside this repo. None exists yet: the core has none, a community REST sensor on Open Charge Map shows the nearest chargers without live status.
 
 ## Docs
 
@@ -29,7 +37,7 @@ As of: 2026-12-15
 - A tap on a site's free count opens its history too, so it works with `trend: false`.
 - chargecloud: roaming site names "operator - city - site (provider number)" shortened to the site, also when cut off ("… (98"). README explains how to find the EVSE IDs of an area with chargecloud's location search.
 - The title's summary chip opens the history of all shown sites: "All sites" on top, then one faded timeline per site. Free counts, the title chip and the typical day's hour bars take the tile colours too.
-- One colour scale for a site's share of free points (green → yellow → red, mixed in OKLCH): header bars, tile and badge icons, the dialog's site timeline. Points with an unknown status or no data do not count; a site with none told stays grey (Fastned via EnBW showed a red line before).
+- One colour scale for a site's share of free points (green → yellow at a quarter free → red, mixed in OKLCH): header bars, tile and badge icons, the dialog's site timeline. Points with an unknown status or no data do not count; a site with none told stays grey (Fastned via EnBW showed a red line before).
 - History bridges restart gaps (up to an hour without data between two known states) in the dialog and the bar chart.
 - History dialog: hovering or tapping a stretch shows its status, length and time ("now" for one still going on) in the dialog's own tooltip; the browser's SVG titles showed late or not at all.
 - History dialog: each point's occupied time also as a share of the time with data.
