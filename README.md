@@ -7,7 +7,7 @@
 [![GH-code-size](https://img.shields.io/github/languages/code-size/timmaurice/lovelace-chargespot-card.svg?style=flat-square)](https://github.com/timmaurice/lovelace-chargespot-card)
 ![GitHub](https://img.shields.io/github/license/timmaurice/lovelace-chargespot-card?style=flat-square)
 
-A custom Lovelace card for Home Assistant that shows the live availability of public EV charging points, grouped by site, so you see at a glance where you can plug in. It reads seven charging integrations, from chargecloud, EnBW and Public EV Chargers in Germany to ich-tanke-strom.ch in Switzerland, ladestellen.at in Austria and ChargePoint in North America: see [Supported integrations](#supported-integrations).
+A custom Lovelace card for Home Assistant that shows the live availability of public EV charging points, grouped by site, so you see at a glance where you can plug in. It reads seven charging integrations, from chargecloud, EnBW Charging Stations and Public EV Chargers in Germany to ich-tanke-strom.ch in Switzerland, ladestellen.at in Austria and ChargePoint in North America: see [Supported integrations](#supported-integrations).
 
 <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="The card: sites with their points, bars and free counts" width="420" />
 <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week.png" alt="History dialog with the typical week" width="400" />
@@ -51,7 +51,7 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history.png" alt="History dialog over 24 hours" width="400" />
 
 - A site's colour comes from its share of free points right now (counts, title chip, tile and badge icons) or over a slot of time (bars, the dialog's site timeline, the typical week). Out of order and closed sites keep red and grey. Points whose status the provider does not tell (unknown, no data) are left out of the share; a site where no point tells one says "status unknown" (Fastned sends EnBW none).
-- The dialog's site timeline fades between half-hour averages (two hours over 7 days); each point below has its own timeline with its current status as a dot, how long and which share of the time it was occupied, and its longest occupation. Hover or tap a stretch for its status, length and time. A tap on the title's summary chip opens all shown sites together, one timeline per site.
+- The dialog's site timeline fades between half-hour averages (two hours over 7 days); each point below has its own timeline with its current status as a dot. The stats use icons and short times to stay on one line: how long and which share of the time a point was occupied (a site: full), its longest occupation, the charging sessions in the period (one already under way when it starts included) and, for a site, how long one usually takes (the median); hover or tap a piece for the whole sentence. Hover or tap a stretch for its status, length and time. A tap on the title's summary chip opens all shown sites together, one timeline per site.
 - The typical week colours each weekday and hour by the average share of free points; hover a cell for the average and how often the site was full. The recorder keeps 10 days by default, so each cell rests on one or two days.
 - A restart of Home Assistant or the integration leaves no gap: up to an hour without data is filled with the status from before.
 - Points that change status while you look flash briefly in their new colour (off with reduced motion).
@@ -70,7 +70,7 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 | [ChargePoint](https://github.com/mbillow/ha-chargepoint)                                 | 🇺🇸 🇨🇦 🇪🇺                | The public stations of ChargePoint's network you pick                        | Yes                                         | Beta      | ChargePoint account                   | [![GH-stars](https://img.shields.io/github/stars/mbillow/ha-chargepoint?style=flat-square&label=%20)](https://github.com/mbillow/ha-chargepoint/stargazers)                                                                 | [![GH-issues](https://img.shields.io/github/issues/mbillow/ha-chargepoint?style=flat-square&label=%20)](https://github.com/mbillow/ha-chargepoint/issues)                                                                 |
 | [Austrian Charging Stations](https://github.com/prusuino/ha_austrian_charging_stations)  | 🇦🇹                      | About 39,000, all that operators must report to ladestellen.at               | Yes                                         | Beta      | Free, personal                        | [![GH-stars](https://img.shields.io/github/stars/prusuino/ha_austrian_charging_stations?style=flat-square&label=%20)](https://github.com/prusuino/ha_austrian_charging_stations/stargazers)                                 | [![GH-issues](https://img.shields.io/github/issues/prusuino/ha_austrian_charging_stations?style=flat-square&label=%20)](https://github.com/prusuino/ha_austrian_charging_stations/issues)                                 |
 
-The counts are the sources' own and grow every month. One site can be in several sources: pick the one that has a live status for it, as not every operator shares it everywhere.
+All of them are community integrations; none comes from the companies whose networks they read, such as EnBW or Tesla. The counts are the sources' own and grow every month. One site can be in several sources: pick the one that has a live status for it, as not every operator shares it everywhere.
 
 ### Finding your charging points
 
@@ -88,7 +88,7 @@ One entry per charging point, by its EVSE ID (e.g. `DE*TNK*E00136*01`). It is pr
 </details>
 
 <details>
-<summary><b>EnBW</b></summary>
+<summary><b>EnBW Charging Stations</b></summary>
 
 One entry per station. Search near a location while adding the integration, or enter the station ID from EnBW's charging map. The card offers only the status sensors of the points, not the station's counts, and takes the address and position from the station. It names a site after its operator (e.g. "Q-Park Germany"), with the address below; tiles and badges add the street, "Q-Park Germany · Alexanderstraße 2", as one operator often runs several sites.
 
@@ -97,7 +97,7 @@ One entry per station. Search near a location while adding the integration, or e
 <details>
 <summary><b>EnBW Charge Stations</b></summary>
 
-A second integration for the same EnBW data, one entry per station. It needs the API key that EnBW's charging map uses, its README shows how to read it in the browser. Each charging point is a binary sensor; the card reads the operator's status from its attributes, so it tells occupied from out of order, and the position from the station's device tracker. Like EnBW above, it names a site after its operator. Two limits come from the integration: it does not pass on when the operator changed a point's status, so "occupied for" counts from the change Home Assistant saw, and its history keeps only occupied or free, so a point out of order counts from its last change in Home Assistant, and one that works again after a repair shows "just freed". A station that is closed right now shows its points as closed.
+A second integration for the same EnBW data, one entry per station. It needs the API key that EnBW's charging map uses, its README shows how to read it in the browser. Each charging point is a binary sensor; the card reads the operator's status from its attributes, so it tells occupied from out of order, and the position from the station's device tracker. Like EnBW Charging Stations above, it names a site after its operator. Two limits come from the integration: it does not pass on when the operator changed a point's status, so "occupied for" counts from the change Home Assistant saw, and its history keeps only occupied or free, so a point out of order counts from its last change in Home Assistant, and one that works again after a repair shows "just freed". A station that is closed right now shows its points as closed.
 
 </details>
 

@@ -56,13 +56,18 @@ dialog button {
 
 .lane {
   display: grid;
-  grid-template-columns: 1fr auto;
+  // The name keeps one line (up to 60%, then an ellipsis); the stats take the rest and wrap when they need to.
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
   gap: 2px 8px;
+  align-items: start;
   margin-bottom: 10px;
 }
 
 .lane-name {
   font-size: 0.9em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lane-stats {
@@ -71,6 +76,22 @@ dialog button {
   text-align: end;
   // Two even lines when the stats need two, not one word alone on the second.
   text-wrap: balance;
+}
+
+.lane-stats .part {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  --mdc-icon-size: 14px;
+
+  & + .part {
+    margin-inline-start: 8px;
+  }
+
+  ha-icon {
+    opacity: 0.8;
+  }
 }
 
 .timeline {

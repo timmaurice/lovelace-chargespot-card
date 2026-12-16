@@ -8,10 +8,12 @@ import {
   describePoint,
   distinctTitles,
   evseId,
+  formatClock,
   formatDuration,
   freeShade,
   freeShareSlots,
   occupiedStats,
+  sessionCount,
   queryHistory,
   siteTitle,
   splitEvseId,
@@ -20,6 +22,7 @@ import {
   siteSegments,
   Station,
   statusSegments,
+  typicalOccupation,
 } from './utils';
 import historyStyles from './styles/history.styles.scss';
 
@@ -34,6 +37,8 @@ export class ChargeSpotHistory extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
   @property({ attribute: false }) public station!: Station;
   @property({ attribute: false }) public labels: Record<string, string> = {};
+  /** The site's title where the card tells it apart from another of the same name ("… · Rasthof Brohltal Ost"). */
+  @property({ attribute: false }) public heading?: string;
   /** The card's sites when its summary opened the dialog: `station` then holds all their points. */
   @property({ attribute: false }) public sites?: Station[];
   @state() private _hours = 24;
@@ -78,23 +83,26 @@ export class ChargeSpotHistory extends LitElement {
       week ? { weekday: 'short' } : { hour: '2-digit', minute: '2-digit' },
     );
     const percent = new Intl.NumberFormat(lang, { style: 'percent' });
-    const site = siteSegments(
-      this._history,
-      station.points.map((p) => p.entityId),
-      start,
-      end,
-    );
+    const ids = station.points.map((p) => p.entityId);
+    const site = siteSegments(this._history, ids, start, end);
     const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
     const titles = distinctTitles(this.sites ?? []);
     // One timeline with its stats. A site's (`fade`: its point count and gradient id) is a fade, and "occupied"
     // there means no point was free; `top` sets the whole site apart from the lanes below.
+    // One piece of a lane's stats: an icon, a short value, and the whole sentence as its tooltip.
+    const stat = (icon: string, text: string, tip: string) =>
+      html`<span class="part" data-tip=${tip} aria-label=${tip}><ha-icon .icon=${icon}></ha-icon>${text}</span>`;
     const lane = (
       name: string,
       segments: Segment[],
+      ids: string[],
       { fade, now, top }: { fade?: { total: number; id: string }; now?: Availability; top?: boolean } = {},
     ) => {
       const { total, longest, share } = occupiedStats(segments);
       const whole = !!fade;
+      // Charging sessions in the period (one already on at its start too); for a site how long one usually lasts.
+      const count = ids.reduce((sum, id) => sum + sessionCount(this._history[id]), 0);
+      const typical = whole ? typicalOccupation(this._history, ids) : undefined;
       return html`
         <div class="lane ${top ? 'whole' : ''}">
           <span class="lane-name">
@@ -104,12 +112,50 @@ export class ChargeSpotHistory extends LitElement {
           <span class="lane-stats">
             ${
               total
-                ? localize(this.hass, whole ? 'card.full_total' : 'card.occupied_total', {
-                    total: formatDuration(total, lang),
-                    longest: formatDuration(longest, lang),
-                    share: percent.format(share),
-                  })
-                : localize(this.hass, whole ? 'card.never_full' : 'card.never_occupied')
+                ? nothing
+                : html`<span class="part"
+                    >${localize(this.hass, whole ? 'card.never_full' : 'card.never_occupied')}</span
+                  >`
+            }
+            ${
+              // Icons and short times keep the line short; each piece says in full what it is on hover or tap.
+              total
+                ? [
+                    stat(
+                      whole ? 'mdi:gauge-full' : 'mdi:timer-outline',
+                      `${formatClock(total, lang)} (${percent.format(share)})`,
+                      localize(this.hass, whole ? 'card.tip.full' : 'card.tip.occupied', {
+                        total: formatDuration(total, lang),
+                        share: percent.format(share),
+                      }),
+                    ),
+                    stat(
+                      'mdi:arrow-expand-horizontal',
+                      formatClock(longest, lang),
+                      localize(this.hass, whole ? 'card.tip.longest_full' : 'card.tip.longest', {
+                        duration: formatDuration(longest, lang),
+                      }),
+                    ),
+                  ]
+                : nothing
+            }
+            ${
+              count
+                ? stat(
+                    'mdi:car-electric-outline',
+                    String(count),
+                    localize(this.hass, count === 1 ? 'card.sessions_one' : 'card.sessions', { count }),
+                  )
+                : nothing
+            }
+            ${
+              typical
+                ? stat(
+                    'mdi:approximately-equal',
+                    formatClock(typical.median, lang),
+                    localize(this.hass, 'card.tip.usually', { duration: formatDuration(typical.median, lang) }),
+                  )
+                : nothing
             }
           </span>
           <svg class="timeline" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label=${name}>
@@ -129,7 +175,7 @@ export class ChargeSpotHistory extends LitElement {
     };
     return html`
       <dialog
-        aria-label=${siteTitle(station)}
+        aria-label=${this.heading ?? siteTitle(station)}
         @close=${() => this.dispatchEvent(new Event('closed'))}
         @click=${(ev: Event) => ev.target === ev.currentTarget && (ev.currentTarget as HTMLDialogElement).close()}
         @pointermove=${this._tip}
@@ -138,7 +184,7 @@ export class ChargeSpotHistory extends LitElement {
       >
         <div class="tip" hidden></div>
         <div class="dialog-head">
-          <span class="dialog-title">${siteTitle(station)}</span>
+          <span class="dialog-title">${this.heading ?? siteTitle(station)}</span>
           ${[24, 168].map(
             (hours) =>
               html`<button class="period ${hours === this._hours ? 'active' : ''}" @click=${() => this._load(hours)}>
@@ -151,7 +197,7 @@ export class ChargeSpotHistory extends LitElement {
         </div>
         ${
           station.points.length > 1
-            ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, {
+            ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, ids, {
                 fade: { total: station.points.length, id: 'fade-all' },
                 top: true,
               })
@@ -169,6 +215,7 @@ export class ChargeSpotHistory extends LitElement {
                     start,
                     end,
                   ),
+                  s.points.map((p) => p.entityId),
                   { fade: { total: s.points.length, id: `fade-${i}` } },
                 ),
               )
@@ -183,6 +230,7 @@ export class ChargeSpotHistory extends LitElement {
                 return lane(
                   [name, id && splitEvseId(id, siblings)[1]].filter(Boolean).join(' · '),
                   statusSegments(this._history[entityId], start, end),
+                  [entityId],
                   { now: availability(stateObj?.state) },
                 );
               })

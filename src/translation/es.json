@@ -27,17 +27,24 @@
     "period_week": "7 días",
     "close": "Cerrar",
     "now": "ahora",
-    "occupied_total": "ocupado {total} ({share}) · el más largo {longest}",
     "never_occupied": "sin ocupar",
     "whole_site": "Toda la estación",
-    "full_total": "llena {total} ({share}) · la más larga {longest}",
     "never_full": "nunca llena",
     "typical_week": "Semana típica: cuántos puntos suelen estar libres",
     "typical_hour": "{hour}: de media {free} de {total} libres · llena el {full} del tiempo",
     "free_soon": "libre en unos {duration}",
     "site_free_soon": "un punto libre en unos {duration}",
     "free_soon_title": "Estimación: una carga aquí suele durar {duration} (de {count} cargas)",
-    "status_unknown": "estado desconocido"
+    "status_unknown": "estado desconocido",
+    "sessions_one": "1 carga",
+    "sessions": "{count} cargas",
+    "tip": {
+      "occupied": "ocupado {total}, el {share} del tiempo",
+      "full": "llena {total}, el {share} del tiempo",
+      "longest": "ocupación más larga {duration}",
+      "longest_full": "llena como máximo: {duration}",
+      "usually": "una carga aquí suele durar {duration}"
+    }
   },
   "editor": {
     "title": "Título",

@@ -202,6 +202,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           .hass=${this.hass}
           .station=${station}
           .sites=${all ? shown : undefined}
+          .heading=${this._titles.get(station.key)}
           .labels=${this._config.labels ?? {}}
           @closed=${() => (this._dialog = undefined)}
         ></chargespot-history>`

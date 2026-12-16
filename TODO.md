@@ -31,6 +31,13 @@ As of: 2026-12-15
 
 ## Done
 
+- The history dialog's title tells sites of one name apart like the list ("… · Rasthof Brohltal Ost").
+
+- History dialog stats: icons and short times ("5:13 h", "45 min"), the whole sentence as each piece's tooltip; they fit one line where the words took two or three.
+
+- History dialog: charging sessions per point and site (every one in the period: finished, going on, or already on at its start), and for a site how long one usually takes.
+- README and package description name "EnBW Charging Stations" in full and say the integrations are community projects, not EnBW's or Tesla's.
+
 - Public EV Chargers: "occupied for" and "just freed" go by the recorder, not `status_last_updated` (minutes to hours older than the change Home Assistant sees).
 
 - Sections view: the list and compact rows ask for the full width (12 columns, at least 6); tiles stay half wide like Home Assistant's tile card.

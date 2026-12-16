@@ -27,17 +27,24 @@
     "period_week": "7 jours",
     "close": "Fermer",
     "now": "maintenant",
-    "occupied_total": "occupé {total} ({share}) · le plus long {longest}",
     "never_occupied": "jamais occupé",
     "whole_site": "Toute la station",
-    "full_total": "complète {total} ({share}) · le plus long {longest}",
     "never_full": "jamais complète",
     "typical_week": "Semaine type : combien de points sont libres en général",
     "typical_hour": "{hour} : en moyenne {free} sur {total} libres · complète {full} du temps",
     "free_soon": "libre dans env. {duration}",
     "site_free_soon": "un point libre dans env. {duration}",
     "free_soon_title": "Estimation : une recharge ici dure en général {duration} (sur {count} recharges)",
-    "status_unknown": "état inconnu"
+    "status_unknown": "état inconnu",
+    "sessions_one": "1 recharge",
+    "sessions": "{count} recharges",
+    "tip": {
+      "occupied": "occupé {total}, {share} du temps",
+      "full": "complète {total}, {share} du temps",
+      "longest": "occupation la plus longue {duration}",
+      "longest_full": "complète au plus longtemps : {duration}",
+      "usually": "une recharge ici dure en général {duration}"
+    }
   },
   "editor": {
     "title": "Titre",

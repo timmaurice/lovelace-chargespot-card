@@ -12,6 +12,7 @@ import {
   evseId,
   freeCount,
   formatDistance,
+  formatClock,
   formatDuration,
   freeTimeline,
   groupLevel,
@@ -34,6 +35,7 @@ import {
   siteSegments,
   weekHours,
   occupations,
+  sessionCount,
   typicalOccupation,
   axisTicks,
   operatorName,
@@ -268,6 +270,33 @@ describe('freeShareSlots', () => {
     ];
     expect(freeShareSlots(segments, 0, 4 * hour, 2)).toEqual([1, 0.5]);
     expect(freeShareSlots(segments, 0, 4 * hour, 4)).toEqual([1, 1, 0.5, undefined]);
+  });
+});
+
+describe('formatClock', () => {
+  it('writes hours as h:mm, shorter times in the language’s own unit', () => {
+    expect(formatClock(5 * hour + 13 * 60_000, 'de')).toBe('5:13 h');
+    expect(formatClock(57 * hour, 'de')).toBe('57:00 h');
+    expect(formatClock(45 * 60_000, 'en')).toBe('45 min');
+    expect(formatClock(20_000, 'en')).toBe('< 1 min');
+  });
+});
+
+describe('sessionCount', () => {
+  it('counts every occupation in the history: finished, going on, or already on at its start', () => {
+    const at = (min: number) => min * 60;
+    expect(
+      sessionCount([
+        { s: 'CHARGING', lu: at(0) },
+        { s: 'AVAILABLE', lu: at(10) },
+        { s: 'CHARGING', lu: at(20) },
+        { s: 'unavailable', lu: at(30) },
+        { s: 'CHARGING', lu: at(35) },
+        { s: 'AVAILABLE', lu: at(60) },
+        { s: 'CHARGING', lu: at(70) },
+      ]),
+    ).toBe(3);
+    expect(sessionCount()).toBe(0);
   });
 });
 
@@ -1542,7 +1571,18 @@ describe('ChargeSpotCard', () => {
       'Type 2 · 01',
       'CCS · CHAdeMO · 02',
     ]);
-    expect(lanes[0].querySelector('.lane-stats')?.textContent?.trim()).toBe('nie voll belegt');
+    // One car came in the period; one session is too few for a typical length.
+    // Each piece of the stats: icon, short value, the whole sentence as its tooltip.
+    const parts = (lane: Element) =>
+      [...lane.querySelectorAll('.lane-stats .part')].map((p) => [
+        p.querySelector('ha-icon') ? (p.querySelector('ha-icon') as unknown as { icon: string }).icon : null,
+        p.textContent?.trim(),
+        p.getAttribute('data-tip'),
+      ]);
+    expect(parts(lanes[0])).toEqual([
+      [null, 'nie voll belegt', null],
+      ['mdi:car-electric-outline', '1', '1 Ladevorgang'],
+    ]);
     // A fade of half-hour averages, green while both were free, the occupied colour once one was taken.
     const stops = [...lanes[0].querySelectorAll('stop')].map((stop) => stop.getAttribute('style'));
     expect(stops).toHaveLength(48);
@@ -1555,9 +1595,12 @@ describe('ChargeSpotCard', () => {
       'dot occupied',
     ]);
     expect(lanes[1].querySelector('.lane-stats')?.textContent?.trim()).toBe('nicht belegt');
-    expect(lanes[2].querySelector('.lane-stats')?.textContent?.trim()).toMatch(
-      /^6 Std\. belegt \(25\s%\) · längste 6 Std\.$/,
-    );
+    expect(parts(lanes[2]).map(([icon, text]) => [icon, text?.replace(/\s/g, ' ')])).toEqual([
+      ['mdi:timer-outline', '6:00 h (25 %)'],
+      ['mdi:arrow-expand-horizontal', '6:00 h'],
+      ['mdi:car-electric-outline', '1'],
+    ]);
+    expect(parts(lanes[2])[0][2]?.replace(/\s/g, ' ')).toBe('6 Std. belegt, 25 % der Zeit');
     expect([...lanes[2].querySelectorAll('rect')].map((r) => r.getAttribute('class'))).toEqual([
       'available',
       'occupied',

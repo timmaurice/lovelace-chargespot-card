@@ -478,6 +478,16 @@ export function arrangeStations(
   return shown;
 }
 
+/**
+ * A duration as compact as the history's stats need it: "5:13 h" from an hour on, else "45 min" in the
+ * language's own short unit, "< 1 min" below a minute.
+ */
+export function formatClock(ms: number, language: string): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`;
+  return formatDuration(ms, language);
+}
+
 /** A duration in its two largest units, e.g. "2 Std. 5 Min.", or only the largest ("2 Std.") when `short`. */
 export function formatDuration(ms: number, language: string, short = false): string {
   const fmt = (value: number, unit: string) =>
@@ -651,6 +661,23 @@ export function occupations(entries: { s: string; lu: number }[] = []): number[]
     }
   });
   return lengths;
+}
+
+/**
+ * How many occupations a point's history holds: finished, still going on, or already on when it starts (a car that
+ * charged in the period, its start unknown). No data in between does not split one.
+ */
+export function sessionCount(entries: { s: string; lu: number }[] = []): number {
+  let count = 0;
+  let busy = false;
+  for (const e of entries) {
+    const status = availability(e.s);
+    if (!told(status)) continue;
+    const occupied = status === 'occupied';
+    if (occupied && !busy) count++;
+    busy = occupied;
+  }
+  return count;
 }
 
 /** The fewest finished occupations at a site for an estimate of how long one lasts. */

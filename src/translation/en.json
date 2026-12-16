@@ -27,17 +27,24 @@
     "period_week": "7 days",
     "close": "Close",
     "now": "now",
-    "occupied_total": "occupied {total} ({share}) · longest {longest}",
     "never_occupied": "not occupied",
     "whole_site": "Whole site",
-    "full_total": "full {total} ({share}) · longest {longest}",
     "never_full": "never full",
     "typical_week": "Typical week: how many points are usually free",
     "typical_hour": "{hour}: on average {free} of {total} free · full {full} of the time",
     "free_soon": "free in about {duration}",
     "site_free_soon": "a point free in about {duration}",
     "free_soon_title": "Estimate: charging here usually takes {duration} (from {count} sessions)",
-    "status_unknown": "status unknown"
+    "status_unknown": "status unknown",
+    "sessions_one": "1 session",
+    "sessions": "{count} sessions",
+    "tip": {
+      "occupied": "occupied {total}, {share} of the time",
+      "full": "full {total}, {share} of the time",
+      "longest": "longest occupation {duration}",
+      "longest_full": "longest full: {duration}",
+      "usually": "charging here usually takes {duration}"
+    }
   },
   "editor": {
     "title": "Title",
