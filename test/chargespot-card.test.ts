@@ -30,6 +30,8 @@ import {
   queryHistory,
   operatorName,
   pointState,
+  rangeKm,
+  stationLevel,
   siteTitle,
 } from '../src/utils';
 import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
@@ -416,6 +418,20 @@ describe('EnBW Charge Stations (mKenfenheuer/enbw_chargestations)', () => {
     expect(name(withOperator('unknown'))).toBe('Europaplatz 1, 10557 Berlin');
   });
 
+  it('shows the points as closed while the station is, and counts none of them free', () => {
+    const closed: HomeAssistant = {
+      ...station,
+      states: { ...station.states, 'binary_sensor.hbf_open_now': point('binary_sensor.hbf_open_now', 'off') },
+      entities: {
+        ...station.entities,
+        'binary_sensor.hbf_open_now': entity('binary_sensor.hbf_open_now', 'station_open'),
+      },
+    };
+    const [site] = groupStations(closed, supportedSensors(closed));
+    expect(site.points.map((p) => availability(p.stateObj?.state))).toEqual(['closed', 'closed']);
+    expect([freeCount(site), stationLevel(site)]).toEqual([0, 'closed']);
+  });
+
   it('reads the on and off the recorder keeps as occupied and free', async () => {
     const history = {
       [free.entity_id]: [
@@ -659,6 +675,28 @@ describe('Public EV Chargers (MartinKist/ha-public-ev-chargers)', () => {
     expect(siteTitle(groupStations(ocpdb, supportedSensors(ocpdb), { [site.key]: 'Mein Lader' })[0])).toBe(
       'Mein Lader',
     );
+  });
+
+  it("says so when the location's live data is outdated", async () => {
+    const stale: HomeAssistant = {
+      ...ocpdb,
+      states: {
+        ...ocpdb.states,
+        'binary_sensor.supercharger_outdated': point('binary_sensor.supercharger_outdated', 'on'),
+      },
+      entities: {
+        ...ocpdb.entities,
+        'binary_sensor.supercharger_outdated': entity('binary_sensor.supercharger_outdated', 'realtime_data_outdated'),
+      },
+    };
+    expect(groupStations(ocpdb, [tesla.entity_id])[0].outdated).toBeUndefined();
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: [tesla.entity_id] });
+    card.hass = stale;
+    document.body.append(card);
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('.outdated')?.textContent).toBe('Daten veraltet');
+    card.remove();
   });
 
   it('takes the time since the change from the operator', async () => {
@@ -1007,6 +1045,28 @@ describe('ChargeSpotCard', () => {
     expect(opened).toBe('sensor.a');
   });
 
+  it('runs the configured tap and hold actions through Home Assistant instead', async () => {
+    vi.useFakeTimers();
+    const tap_action = { action: 'navigate', navigation_path: '/lovelace/car' };
+    const hold_action = { action: 'more-info' };
+    const root = await render({ entities: ['sensor.a'], tap_action, hold_action });
+    const actions: unknown[] = [];
+    root.host.addEventListener('hass-action', (e) => actions.push((e as CustomEvent).detail));
+    const button = root.querySelector<HTMLButtonElement>('.point')!;
+    button.click();
+    button.dispatchEvent(new Event('pointerdown'));
+    vi.advanceTimersByTime(500);
+    button.dispatchEvent(new Event('pointerup'));
+    // The click that ends a hold does not tap as well.
+    button.click();
+    vi.useRealTimers();
+    const config = { entity: 'sensor.a', tap_action, hold_action };
+    expect(actions).toEqual([
+      { config, action: 'tap' },
+      { config, action: 'hold' },
+    ]);
+  });
+
   it('stubs a new card with the first site', () => {
     expect(ChargeSpotCard.getStubConfig(hass)).toEqual({ entities: ['sensor.a', 'sensor.b'] });
     expect(ChargeSpotCard.getStubConfig()).toEqual({ entities: [] });
@@ -1055,6 +1115,32 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelector('.summary')?.textContent?.trim()).toBe('0 von 1 frei');
     const none = await render({ entities: ['sensor.a', 'sensor.b'], min_power: 400 });
     expect(none.textContent).toContain('Kein Ladepunkt passt zum Stecker- und Leistungsfilter.');
+  });
+
+  it("greys out a site beyond the car's range, in miles too", async () => {
+    expect(rangeKm(point('sensor.range', '10', { unit_of_measurement: 'mi' }))).toBeCloseTo(16.09, 2);
+    expect(rangeKm(point('sensor.range', 'unavailable'))).toBeUndefined();
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({
+      type: 'custom:chargespot-card',
+      entities: ['sensor.c'],
+      distance_from: 'zone.home',
+      range_entity: 'sensor.range',
+    });
+    // Europaplatz is about 2.8 km from home: out of a 2 km range, within 5 km.
+    const withRange = (km: string) => ({
+      ...hass,
+      states: { ...hass.states, 'sensor.range': point('sensor.range', km, { unit_of_measurement: 'km' }) },
+    });
+    card.hass = withRange('2');
+    document.body.append(card);
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('.station')!.classList.contains('far')).toBe(true);
+    expect(card.shadowRoot!.querySelector('.far-label')?.textContent).toBe('außer Reichweite');
+    card.hass = withRange('5');
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('.far')).toBeNull();
+    card.remove();
   });
 
   it('offers route guidance only at a site with a free point', async () => {
@@ -1338,7 +1424,7 @@ describe('ChargeSpotBadgeEditor', () => {
       data: { entity: string };
       schema: { name: string; selector: { select?: { options: { value: string; label: string }[] } } }[];
     };
-    expect(form.schema[0].selector.select!.options).toEqual([
+    expect(form.schema.find((f) => f.name === 'entity')!.selector.select!.options).toEqual([
       { value: 'sensor.a', label: 'Alexanderplatz Berlin, Alexanderplatz 1, 10178 Berlin (2 Ladepunkte)' },
     ]);
     expect(form.data.entity).toBe('sensor.a');
@@ -1346,7 +1432,43 @@ describe('ChargeSpotBadgeEditor', () => {
       new CustomEvent('value-changed', { detail: { value: { entity: 'sensor.a', name: '', show_name: true } } }),
     );
     expect(config).toEqual({ type: 'custom:chargespot-badge', entity: 'sensor.a' });
+    // Measuring from a place replaces the fixed site.
+    form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { nearest_free_from: 'zone.home' } } }));
+    expect(config).toEqual({ type: 'custom:chargespot-badge', nearest_free_from: 'zone.home' });
+    await editor.updateComplete;
+    expect(form.schema.map((f) => f.name)).toEqual(['nearest_free_from', 'name', 'show_name']);
     editor.remove();
+  });
+});
+
+describe('ChargeSpotBadge nearest free', () => {
+  const at = (lat: number) => ({ latitude: lat, longitude: 13.41 });
+  const near = (aState: string): HomeAssistant => ({
+    ...hass,
+    states: {
+      ...hass.states,
+      'sensor.a': {
+        ...hass.states['sensor.a'],
+        state: aState,
+        attributes: { ...hass.states['sensor.a'].attributes, ...at(52.53) },
+      },
+      'sensor.b': { ...hass.states['sensor.b'], attributes: { ...hass.states['sensor.b'].attributes, ...at(52.53) } },
+    },
+  });
+  const show = async (h: HomeAssistant) => {
+    const badge = document.createElement('chargespot-badge') as ChargeSpotBadge;
+    badge.setConfig({ type: 'custom:chargespot-badge', nearest_free_from: 'zone.home' });
+    badge.hass = h;
+    document.body.append(badge);
+    await badge.updateComplete;
+    const text = badge.shadowRoot!.textContent!.replace(/\s+/g, ' ').trim();
+    badge.remove();
+    return text;
+  };
+
+  it('shows the nearest site with a free point and its distance, or that none is free', async () => {
+    expect(await show(near('AVAILABLE'))).toBe('Alexanderplatz Berlin 1 von 2 frei · 1,1 km');
+    expect(await show(near('CHARGING'))).toBe('keiner frei');
   });
 });
 

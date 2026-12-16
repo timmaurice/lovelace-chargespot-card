@@ -66,7 +66,7 @@
   height: 20px;
 }
 
-@each $status in available, occupied, out_of_order, unknown, no_data {
+@each $status in available, occupied, out_of_order, closed, unknown, no_data {
   .trend rect.#{$status} {
     fill: var(--cs-#{$status});
   }
@@ -141,6 +141,24 @@
 
 .distance {
   color: var(--secondary-text-color);
+  font-size: 0.9em;
+}
+
+// Out of the car's range: still listed, but quiet.
+.far {
+  opacity: 0.55;
+}
+
+.far-label {
+  flex-shrink: 0;
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+}
+
+// The source sent no fresh status for a while: the counts may be old.
+.outdated {
+  flex-shrink: 0;
+  color: var(--warning-color);
   font-size: 0.9em;
 }
 
@@ -306,7 +324,7 @@
   border-radius: 12px;
 }
 
-@each $status in available, occupied, out_of_order, unknown, no_data {
+@each $status in available, occupied, out_of_order, closed, unknown, no_data {
   .plug.#{$status},
   .kind-count.#{$status} {
     color: var(--cs-#{$status});
@@ -383,7 +401,7 @@
   line-height: 16px;
 }
 
-@each $status in available, occupied, out_of_order, unknown {
+@each $status in available, occupied, out_of_order, closed, unknown {
   .tile.#{$status} .tile-icon {
     color: var(--cs-#{$status});
     background: color-mix(in srgb, var(--cs-#{$status}) 20%, transparent);

@@ -7,14 +7,18 @@
       "available": "Available",
       "occupied": "Occupied",
       "out_of_order": "Out of order",
+      "closed": "Closed",
       "unknown": "Unknown",
       "no_data": "No data"
     },
     "just_freed": "just freed",
+    "outdated": "Data outdated",
+    "out_of_range": "out of range",
     "since": "for {duration}",
     "trend": "Average free points over the last {hours} h",
     "trend_slot": "{from}–{to}: {free} of {total} free on average",
     "none_free": "No site has a free charging point right now.",
+    "none_free_short": "none free",
     "navigate": "Navigate",
     "none_match": "No charging point matches the plug and power filter.",
     "period_day": "24 h",
@@ -43,6 +47,7 @@
     "point_labels": "Name charging points",
     "distance_from": "Show distance from (zone, person or vehicle)",
     "sort_by_distance": "Nearest site first",
+    "range_entity": "Car range (sensor, greys out sites out of range)",
     "only_free": "Only sites with a free point",
     "layout": "Layout",
     "layouts": {
@@ -56,7 +61,10 @@
     "distance": "Distance",
     "filter": "Plug and power filter",
     "navigate": "Show \"Navigate\" at sites with a free point",
+    "tap_action": "Action on tapping a charging point or tile",
+    "hold_action": "Action on holding",
     "badge": {
+      "nearest_free_from": "Show the nearest free site, measured from (zone, person or vehicle)",
       "entity": "Site",
       "name": "Name",
       "show_name": "Show name"

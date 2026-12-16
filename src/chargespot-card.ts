@@ -28,6 +28,7 @@ import {
   pointMatches,
   pointState,
   positionOf,
+  rangeKm,
   queryHistory,
   reportedChange,
   slotAverages,
@@ -249,6 +250,45 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     this._toggled = toggled;
   }
 
+  private _holdTimer?: number;
+  private _held = false;
+
+  /** A configured hold action starts after half a second of pressing; the click that ends the press is then dropped. */
+  private _press(entityId: string): void {
+    if (!this._config.hold_action) return;
+    this._held = false;
+    this._holdTimer = window.setTimeout(() => {
+      this._held = true;
+      this._action(entityId, 'hold');
+    }, 500);
+  }
+
+  private _release(): void {
+    window.clearTimeout(this._holdTimer);
+  }
+
+  /** A tap runs the configured tap action, else the card's own. */
+  private _tap(entityId: string, own: () => void): void {
+    if (this._held) {
+      this._held = false;
+      return;
+    }
+    if (this._config.tap_action) this._action(entityId, 'tap');
+    else own();
+  }
+
+  /** Lets Home Assistant run the action (more-info, navigate, url, perform-action, …) for the point. */
+  private _action(entityId: string, action: 'tap' | 'hold'): void {
+    const { tap_action, hold_action } = this._config;
+    this.dispatchEvent(
+      new CustomEvent('hass-action', {
+        detail: { config: { entity: entityId, tap_action, hold_action }, action },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private _moreInfo(entityId: string): void {
     this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId }, bubbles: true, composed: true }));
   }
@@ -289,7 +329,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       <button
         class="point ${changed ? 'changed' : ''}"
         style="--cs-flash: var(--cs-${status})"
-        @click=${() => this._moreInfo(entityId)}
+        @click=${() => this._tap(entityId, () => this._moreInfo(entityId))}
+        @pointerdown=${() => this._press(entityId)}
+        @pointerup=${this._release}
+        @pointerleave=${this._release}
+        @pointercancel=${this._release}
       >
         <ha-icon class="plug ${status}" .icon=${icon}></ha-icon>
         <span class="info">
@@ -353,6 +397,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     );
   }
 
+  // The car's range in km while rendering, from `range_entity`.
+  private _range?: number;
+
+  /** Farther than the car's range: the straight line is the shortest road, so such a site is surely out of reach. */
+  private _far(distance?: number): boolean {
+    return distance !== undefined && this._range !== undefined && distance > this._range;
+  }
+
   private _renderStation(station: Station, distance?: number): TemplateResult {
     // A missing entity has no address, so it is its own group: show the warning without a header.
     if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
@@ -363,7 +415,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const total = station.points.length;
     const open = Boolean(this._config.collapsed) === this._toggled.has(station.key);
     return html`
-      <div class="station">
+      <div class="station ${this._far(distance) ? 'far' : ''}">
         <div class="head">
           <button class="header" aria-expanded=${open} @click=${() => this._toggle(station.key)}>
             <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-right'}></ha-icon>
@@ -387,6 +439,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
                 : nothing
             }
             ${distance !== undefined ? html`<span class="distance">${this._distance(distance)}</span>` : nothing}
+            ${this._far(distance) ? html`<span class="far-label">${localize(this.hass, 'card.out_of_range')}</span>` : nothing}
+            ${station.outdated ? html`<span class="outdated">${localize(this.hass, 'card.outdated')}</span>` : nothing}
             ${
               free && this._config.navigate !== false
                 ? html`<a
@@ -418,11 +472,17 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const state = [
       localize(this.hass, 'card.free', { free, total: station.points.length }),
       distance !== undefined ? this._distance(distance) : '',
+      this._far(distance) ? localize(this.hass, 'card.out_of_range') : '',
+      station.outdated ? localize(this.hass, 'card.outdated') : '',
     ];
     return html`
       <button
-        class="tile ${stationLevel(station)} ${changed ? 'changed' : ''}"
-        @click=${() => this._openHistory(station)}
+        class="tile ${stationLevel(station)} ${changed ? 'changed' : ''} ${this._far(distance) ? 'far' : ''}"
+        @click=${() => this._tap(station.points[0].entityId, () => this._openHistory(station))}
+        @pointerdown=${() => this._press(station.points[0].entityId)}
+        @pointerup=${this._release}
+        @pointerleave=${this._release}
+        @pointercancel=${this._release}
       >
         <span class="tile-icon"><ha-icon .icon=${'mdi:ev-station'}></ha-icon></span>
         <span class="tile-info">
@@ -455,6 +515,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     );
     const stations = groupStations(this.hass, entities, this._config.names);
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
+    this._range = this._config.range_entity ? rangeKm(this.hass.states[this._config.range_entity]) : undefined;
     const shown = arrangeStations(stations, origin, this._config);
     const tile = this._config.layout === 'tile';
     const empty = !this._config.entities.length

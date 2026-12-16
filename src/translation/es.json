@@ -7,14 +7,18 @@
       "available": "Libre",
       "occupied": "Ocupado",
       "out_of_order": "Fuera de servicio",
+      "closed": "Cerrado",
       "unknown": "Desconocido",
       "no_data": "Sin datos"
     },
     "just_freed": "recién liberado",
+    "outdated": "Datos desactualizados",
+    "out_of_range": "fuera de alcance",
     "since": "desde hace {duration}",
     "trend": "Puntos libres de media en las últimas {hours} h",
     "trend_slot": "{from}–{to}: {free} de {total} libres de media",
     "none_free": "Ahora mismo ningún emplazamiento tiene un punto de carga libre.",
+    "none_free_short": "ninguno libre",
     "navigate": "Cómo llegar",
     "none_match": "Ningún punto de carga coincide con el filtro de conector y potencia.",
     "period_day": "24 h",
@@ -43,6 +47,7 @@
     "point_labels": "Poner nombre a los puntos de carga",
     "distance_from": "Mostrar la distancia desde (zona, persona o vehículo)",
     "sort_by_distance": "El emplazamiento más cercano primero",
+    "range_entity": "Autonomía del coche (sensor, atenúa los emplazamientos fuera de alcance)",
     "only_free": "Solo emplazamientos con un punto libre",
     "layout": "Diseño",
     "layouts": {
@@ -56,7 +61,10 @@
     "distance": "Distancia",
     "filter": "Filtro de conector y potencia",
     "navigate": "Mostrar \"Cómo llegar\" en emplazamientos con un punto libre",
+    "tap_action": "Acción al tocar un punto de carga o un mosaico",
+    "hold_action": "Acción al mantener pulsado",
     "badge": {
+      "nearest_free_from": "Mostrar el emplazamiento libre más cercano, medido desde (zona, persona o vehículo)",
       "entity": "Emplazamiento",
       "name": "Nombre",
       "show_name": "Mostrar nombre"

@@ -81,13 +81,20 @@ const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
             selector: { number: { min: 0, max: 60, step: 1, mode: 'box', unit_of_measurement: 'min' } },
           },
           { name: 'navigate', selector: { boolean: {} } },
+          { name: 'tap_action', selector: { ui_action: {} } },
+          { name: 'hold_action', selector: { ui_action: {} } },
           { name: 'map_provider', required: true, selector: select(hass, 'map_providers', MAP_PROVIDERS) },
         ]),
       ]),
   group('distance', 'mdi:map-marker-distance', [
     { name: 'distance_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
     // Sorting by distance needs a place to measure from.
-    ...(config.distance_from ? [{ name: 'sort_by_distance', selector: { boolean: {} } }] : []),
+    ...(config.distance_from
+      ? [
+          { name: 'sort_by_distance', selector: { boolean: {} } },
+          { name: 'range_entity', selector: { entity: { domain: 'sensor' } } },
+        ]
+      : []),
     { name: 'only_free', selector: { boolean: {} } },
   ]),
   group('filter', 'mdi:filter-variant', [
@@ -127,10 +134,13 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (!config.labels || !Object.keys(config.labels).length) delete config.labels;
     if (!config.distance_from) delete config.distance_from;
     if (!config.sort_by_distance || !config.distance_from) delete config.sort_by_distance;
+    if (!config.range_entity || !config.distance_from) delete config.range_entity;
     if (!config.only_free) delete config.only_free;
     if (!config.plugs?.length) delete config.plugs;
     if (!config.min_power) delete config.min_power;
     if (!config.layout || config.layout === 'list') delete config.layout;
+    if (!config.tap_action) delete config.tap_action;
+    if (!config.hold_action) delete config.hold_action;
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
   }
@@ -304,16 +314,22 @@ export class ChargeSpotBadgeEditor extends LitElement {
     // The badge stores one point of the site; any point of it selects the site.
     const site = sites.find((s) => s.points.some((p) => p.entityId === this._config.entity));
     const schema = [
-      {
-        name: 'entity',
-        required: true,
-        selector: {
-          select: {
-            mode: 'dropdown',
-            options: sites.map((s) => ({ value: s.points[0].entityId, label: siteLabel(this.hass, s) })),
-          },
-        },
-      },
+      { name: 'nearest_free_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
+      // With a place to measure from, the badge picks the site itself.
+      ...(this._config.nearest_free_from
+        ? []
+        : [
+            {
+              name: 'entity',
+              required: true,
+              selector: {
+                select: {
+                  mode: 'dropdown',
+                  options: sites.map((s) => ({ value: s.points[0].entityId, label: siteLabel(this.hass, s) })),
+                },
+              },
+            },
+          ]),
       { name: 'name', selector: { text: {} } },
       { name: 'show_name', selector: { boolean: {} } },
     ];
@@ -330,6 +346,8 @@ export class ChargeSpotBadgeEditor extends LitElement {
     const config = { ...this._config, ...value };
     if (!config.name) delete config.name;
     if (config.show_name !== false) delete config.show_name;
+    if (!config.nearest_free_from) delete config.nearest_free_from;
+    else delete config.entity;
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
   }

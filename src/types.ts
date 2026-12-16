@@ -77,6 +77,8 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   just_freed_minutes?: number;
   /** Entity with a position (zone, person, device tracker) to show each site's distance from. */
   distance_from?: string;
+  /** The car's range sensor: sites farther away in a straight line are greyed out; needs `distance_from`. */
+  range_entity?: string;
   /** Nearest site first; needs `distance_from`. Sites without a position go last. */
   sort_by_distance?: boolean;
   /** Hide sites without a free point. */
@@ -89,13 +91,17 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   navigate?: boolean;
   /** `tile`: one compact tile per site, which opens the history dialog. */
   layout?: 'list' | 'tile';
+  /** Home Assistant's action on a tap on a point or tile (default: the point's details, a tile's history). */
+  tap_action?: Record<string, unknown>;
+  /** Home Assistant's action on holding a point or tile (default: none). */
+  hold_action?: Record<string, unknown>;
 }
 
 /** The recorder's minimal history: state and last-updated time in epoch seconds. */
 export type HistoryStates = Record<string, { s: string; lu: number }[]>;
 
 /** One plug of a charging point, as the chargecloud integration lists it in `connectors`. */
-export type Availability = 'available' | 'occupied' | 'out_of_order' | 'unknown' | 'no_data';
+export type Availability = 'available' | 'occupied' | 'out_of_order' | 'closed' | 'unknown' | 'no_data';
 
 /** What the card needs to know about one integration; see src/vendors. */
 export interface Vendor {
@@ -106,7 +112,7 @@ export interface Vendor {
   /** For binary sensors: the status that on and off stand for, which is all the recorder keeps. */
   onOff?: [on: string, off: string];
   /** The point's status from its attributes, when the state itself says less (e.g. only on or off). */
-  status?: (attributes: HassEntity['attributes']) => string | undefined;
+  status?: (attributes: HassEntity['attributes'], hass: HomeAssistant, entityId: string) => string | undefined;
   /** Which of its sensors are charge points, when it also makes others (counts, power); all sensors without. */
   isPoint?: (entry: HassEntityRegistryDisplayEntry) => boolean;
   /** Status names beyond the OCPI ones every provider shares. */
@@ -119,6 +125,8 @@ export interface Vendor {
   details?: (hass: HomeAssistant, entityId: string) => HassEntity['attributes'] | undefined;
   /** Tidies a site name the integration sends. */
   siteName?: (name: string) => string;
+  /** Whether the provider says the point's live data is outdated. */
+  outdated?: (hass: HomeAssistant, entityId: string) => boolean;
   /** The site's operator, as a better title than an address-only site name. */
   operator?: (hass: HomeAssistant, entityId: string) => string | undefined;
 }

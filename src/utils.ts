@@ -31,7 +31,7 @@ export function pointState(hass: HomeAssistant, entityId: string): HassEntity | 
   if (!stateObj) return undefined;
   const vendor = vendorOf(hass, entityId);
   const extra = vendor?.details?.(hass, entityId);
-  const state = vendor?.status?.(stateObj.attributes) ?? fromOnOff(vendor, stateObj.state);
+  const state = vendor?.status?.(stateObj.attributes, hass, entityId) ?? fromOnOff(vendor, stateObj.state);
   if (!extra && state === stateObj.state) return stateObj;
   return { ...stateObj, state, attributes: { ...extra, ...stateObj.attributes } };
 }
@@ -52,6 +52,8 @@ const STATUS_MAP: Record<string, Availability> = {
   RESERVED: 'occupied',
   OUTOFORDER: 'out_of_order',
   INOPERATIVE: 'out_of_order',
+  // Not an OCPI status: a provider's file says it when the station is closed right now.
+  CLOSED: 'closed',
   ...Object.assign({}, ...VENDORS.map((v) => v.statuses)),
 };
 
@@ -91,6 +93,7 @@ export function groupLevel(states: (string | undefined)[]): Availability {
   const all = states.map(availability);
   if (all.includes('available')) return 'available';
   if (all.includes('occupied')) return 'occupied';
+  if (all.includes('closed')) return 'closed';
   return all.includes('out_of_order') ? 'out_of_order' : 'unknown';
 }
 
@@ -132,6 +135,8 @@ export interface Station {
   address: string;
   /** The name is the operator's, which several sites can share. */
   byOperator?: boolean;
+  /** The provider says the live data of a point here is outdated. */
+  outdated?: boolean;
   latitude?: number;
   longitude?: number;
   points: { entityId: string; stateObj?: HassEntity }[];
@@ -240,7 +245,9 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
         points: [],
       });
     }
-    stations.get(key)!.points.push({ entityId, stateObj });
+    const station = stations.get(key)!;
+    station.points.push({ entityId, stateObj });
+    if (vendorOf(hass, entityId)?.outdated?.(hass, entityId)) station.outdated = true;
   }
   // Points of a site in EVSE order (01 before 02, 2 before 10); the sites keep the configured order.
   const order = (p: Station['points'][number]) => evseId(hass, p.entityId, p.stateObj) ?? p.entityId;
@@ -332,6 +339,13 @@ export function summarizeKinds(points: Station['points'], language: string) {
 export function positionOf(stateObj?: HassEntity): { latitude: number; longitude: number } | undefined {
   const { latitude, longitude } = stateObj?.attributes ?? {};
   return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : undefined;
+}
+
+/** A car's range in km from its sensor, miles converted; undefined while it has no number. */
+export function rangeKm(stateObj?: HassEntity): number | undefined {
+  const value = Number.parseFloat(stateObj?.state ?? '');
+  if (!Number.isFinite(value)) return undefined;
+  return stateObj?.attributes.unit_of_measurement === 'mi' ? value * 1.609344 : value;
 }
 
 /** Straight-line distance in km between two positions (haversine). */

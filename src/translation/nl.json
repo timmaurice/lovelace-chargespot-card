@@ -7,14 +7,18 @@
       "available": "Vrij",
       "occupied": "Bezet",
       "out_of_order": "Buiten gebruik",
+      "closed": "Gesloten",
       "unknown": "Onbekend",
       "no_data": "Geen gegevens"
     },
     "just_freed": "net vrij",
+    "outdated": "Gegevens verouderd",
+    "out_of_range": "buiten bereik",
     "since": "sinds {duration}",
     "trend": "Gemiddeld aantal vrije punten in de afgelopen {hours} u",
     "trend_slot": "{from}–{to}: gemiddeld {free} van {total} vrij",
     "none_free": "Op dit moment heeft geen enkele locatie een vrij laadpunt.",
+    "none_free_short": "geen vrij",
     "navigate": "Navigeren",
     "none_match": "Geen laadpunt past bij het stekker- en vermogensfilter.",
     "period_day": "24 u",
@@ -43,6 +47,7 @@
     "point_labels": "Laadpunten een naam geven",
     "distance_from": "Afstand tonen vanaf (zone, persoon of voertuig)",
     "sort_by_distance": "Dichtstbijzijnde locatie eerst",
+    "range_entity": "Actieradius van de auto (sensor, grijst locaties buiten bereik uit)",
     "only_free": "Alleen locaties met een vrij punt",
     "layout": "Weergave",
     "layouts": {
@@ -56,7 +61,10 @@
     "distance": "Afstand",
     "filter": "Stekker- en vermogensfilter",
     "navigate": "\"Navigeren\" tonen bij locaties met een vrij punt",
+    "tap_action": "Actie bij tikken op een laadpunt of tegel",
+    "hold_action": "Actie bij lang indrukken",
     "badge": {
+      "nearest_free_from": "Dichtstbijzijnde vrije locatie tonen, gemeten vanaf (zone, persoon of voertuig)",
       "entity": "Locatie",
       "name": "Naam",
       "show_name": "Naam tonen"

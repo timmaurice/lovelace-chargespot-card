@@ -90,7 +90,7 @@ dialog button:focus-visible {
   outline: 2px solid var(--primary-color);
 }
 
-@each $status in available, occupied, out_of_order, unknown, no_data {
+@each $status in available, occupied, out_of_order, closed, unknown, no_data {
   .timeline rect.#{$status} {
     fill: var(--cs-#{$status});
   }

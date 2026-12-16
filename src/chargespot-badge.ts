@@ -2,7 +2,18 @@ import { LitElement, html, css, nothing, TemplateResult, unsafeCSS } from 'lit';
 import styles from './styles/badge.styles.scss';
 import { property, state } from 'lit/decorators.js';
 import { ChargeSpotHistory } from './history';
-import { freeCount, groupStations, knownSites, siteTitle, stationLevel, supportedSensors } from './utils';
+import {
+  arrangeStations,
+  formatDistance,
+  freeCount,
+  groupStations,
+  knownSites,
+  positionOf,
+  siteTitle,
+  Station,
+  stationLevel,
+  supportedSensors,
+} from './utils';
 import { localize } from './localize';
 import { HomeAssistant } from './types.js';
 
@@ -11,7 +22,9 @@ const BADGE_NAME = 'chargespot-badge';
 export interface ChargeSpotBadgeConfig {
   type: string;
   /** Any charging point of the site; the badge counts the whole site and opens its history. */
-  entity: string;
+  entity?: string;
+  /** A zone, person or tracker: the badge shows the nearest site with a free point instead of a fixed one. */
+  nearest_free_from?: string;
   name?: string;
   show_name?: boolean;
 }
@@ -22,7 +35,7 @@ export class ChargeSpotBadge extends LitElement {
   @state() private _config!: ChargeSpotBadgeConfig;
 
   public setConfig(config: ChargeSpotBadgeConfig): void {
-    if (!config?.entity) throw new Error('entity is required');
+    if (!config?.entity && !config?.nearest_free_from) throw new Error('entity or nearest_free_from is required');
     this._config = config;
   }
 
@@ -35,24 +48,49 @@ export class ChargeSpotBadge extends LitElement {
     return document.createElement('chargespot-badge-editor');
   }
 
-  private _site() {
-    const { entity } = this._config;
+  /** The configured site, or the nearest one with a free point (none while no site has one). */
+  private _site(): { station: Station; distance?: number } | undefined {
+    const { entity = '', nearest_free_from: from } = this._config;
     const sites = knownSites(this.hass);
-    return sites.find((s) => s.points.some((p) => p.entityId === entity)) ?? groupStations(this.hass, [entity])[0];
+    if (from) {
+      const origin = positionOf(this.hass.states[from]);
+      return arrangeStations(sites, origin, { sort_by_distance: true, only_free: true }).find(
+        (s) => s.distance !== undefined && freeCount(s.station) > 0,
+      );
+    }
+    return {
+      station: sites.find((s) => s.points.some((p) => p.entityId === entity)) ?? groupStations(this.hass, [entity])[0],
+    };
   }
 
   protected render(): TemplateResult | typeof nothing {
     if (!this._config || !this.hass) return nothing;
-    const site = this._site();
+    const found = this._site();
+    const showName = this._config.show_name !== false;
+    if (!found) {
+      return html`<div class="badge unknown">
+        <ha-icon .icon=${'mdi:ev-station'}></ha-icon>
+        <span class="info">
+          ${showName && this._config.name ? html`<span class="label">${this._config.name}</span>` : nothing}
+          <span class="content">${localize(this.hass, 'card.none_free_short')}</span>
+        </span>
+      </div>`;
+    }
+    const { station: site, distance } = found;
     if (!site.points[0].stateObj) {
       return html`<div class="badge out_of_order">
         <ha-icon .icon=${'mdi:alert'}></ha-icon>
-        <span class="content">${localize(this.hass, 'card.entity_not_found', { entity: this._config.entity })}</span>
+        <span class="content"
+          >${localize(this.hass, 'card.entity_not_found', { entity: this._config.entity ?? '' })}</span
+        >
       </div>`;
     }
     const free = freeCount(site);
     const total = site.points.length;
-    const showName = this._config.show_name !== false;
+    const away =
+      distance === undefined
+        ? ''
+        : ` · ${formatDistance(distance, this.hass.language, this.hass.config?.unit_system?.length === 'mi')}`;
     return html`
       <div
         class="badge ${stationLevel(site)}"
@@ -64,7 +102,7 @@ export class ChargeSpotBadge extends LitElement {
         <ha-icon .icon=${'mdi:ev-station'}></ha-icon>
         <span class="info">
           ${showName ? html`<span class="label">${this._config.name || siteTitle(site)}</span>` : nothing}
-          <span class="content">${localize(this.hass, 'card.free', { free, total })}</span>
+          <span class="content">${localize(this.hass, 'card.free', { free, total })}${away}</span>
         </span>
       </div>
     `;
@@ -72,9 +110,11 @@ export class ChargeSpotBadge extends LitElement {
 
   /** Opens the site's history; a badge has no card around it, so the dialog goes into the page. */
   private _openHistory(): void {
+    const station = this._site()?.station;
+    if (!station) return;
     const dialog = document.createElement('chargespot-history') as ChargeSpotHistory;
     dialog.hass = this.hass;
-    dialog.station = this._site();
+    dialog.station = station;
     dialog.addEventListener('closed', () => dialog.remove());
     document.body.append(dialog);
   }

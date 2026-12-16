@@ -7,14 +7,18 @@
       "available": "Libero",
       "occupied": "Occupato",
       "out_of_order": "Fuori servizio",
+      "closed": "Chiuso",
       "unknown": "Sconosciuto",
       "no_data": "Nessun dato"
     },
     "just_freed": "appena liberato",
+    "outdated": "Dati non aggiornati",
+    "out_of_range": "fuori autonomia",
     "since": "da {duration}",
     "trend": "Punti liberi in media nelle ultime {hours} h",
     "trend_slot": "{from}–{to}: in media {free} di {total} liberi",
     "none_free": "Al momento nessun sito ha un punto di ricarica libero.",
+    "none_free_short": "nessuno libero",
     "navigate": "Naviga",
     "none_match": "Nessun punto di ricarica corrisponde al filtro di presa e potenza.",
     "period_day": "24 h",
@@ -43,6 +47,7 @@
     "point_labels": "Dai un nome ai punti di ricarica",
     "distance_from": "Mostra la distanza da (zona, persona o veicolo)",
     "sort_by_distance": "Sito più vicino per primo",
+    "range_entity": "Autonomia dell'auto (sensore, attenua i siti fuori autonomia)",
     "only_free": "Solo siti con un punto libero",
     "layout": "Layout",
     "layouts": {
@@ -56,7 +61,10 @@
     "distance": "Distanza",
     "filter": "Filtro di presa e potenza",
     "navigate": "Mostra \"Naviga\" nei siti con un punto libero",
+    "tap_action": "Azione al tocco di un punto di ricarica o di un riquadro",
+    "hold_action": "Azione tenendo premuto",
     "badge": {
+      "nearest_free_from": "Mostra il sito libero più vicino, misurato da (zona, persona o veicolo)",
       "entity": "Sito",
       "name": "Nome",
       "show_name": "Mostra nome"

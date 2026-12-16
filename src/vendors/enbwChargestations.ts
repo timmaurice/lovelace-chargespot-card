@@ -15,8 +15,12 @@ export const enbwChargestations: Vendor = {
   isPoint: (entry) => entry.translation_key === 'charge_point',
   // On is occupied, out of order or closed: the history knows occupied and free, not out of order.
   onOff: ['OCCUPIED', 'AVAILABLE'],
-  // shortcut: a closed station's points say AVAILABLE here while the integration says on; most stations are 24/7.
-  status: ({ state }) => (typeof state === 'string' ? state : undefined),
+  // The operator's status, or closed while the station's "Open now" sensor says it is (its points then say on).
+  status: ({ state }, hass, entityId) => {
+    const open = siblings(hass, entityId).find((e) => e.translation_key === 'station_open');
+    if (open && hass.states[open.entity_id]?.state === 'off') return 'CLOSED';
+    return typeof state === 'string' ? state : undefined;
+  },
   connectors: ({ plugTypeName, maxPowerInKw }) =>
     Array.isArray(plugTypeName) && Array.isArray(maxPowerInKw)
       ? plugTypeName.map((name, i) => connectorFromName(name, maxPowerInKw[i]))

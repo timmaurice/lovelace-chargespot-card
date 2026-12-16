@@ -22,7 +22,7 @@
   outline: 2px solid var(--primary-color);
 }
 
-@each $status in available, occupied, out_of_order, unknown {
+@each $status in available, occupied, out_of_order, closed, unknown {
   .#{$status} ha-icon {
     color: var(--cs-#{$status});
   }

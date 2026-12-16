@@ -7,14 +7,18 @@
       "available": "Disponible",
       "occupied": "Occupé",
       "out_of_order": "Hors service",
+      "closed": "Fermé",
       "unknown": "Inconnu",
       "no_data": "Pas de données"
     },
     "just_freed": "tout juste libre",
+    "outdated": "Données obsolètes",
+    "out_of_range": "hors d'autonomie",
     "since": "depuis {duration}",
     "trend": "Points libres en moyenne sur les dernières {hours} h",
     "trend_slot": "{from}–{to} : {free} sur {total} libres en moyenne",
     "none_free": "Aucun site n'a de point de recharge libre en ce moment.",
+    "none_free_short": "aucun libre",
     "navigate": "Itinéraire",
     "none_match": "Aucun point de recharge ne correspond au filtre de prise et de puissance.",
     "period_day": "24 h",
@@ -43,6 +47,7 @@
     "point_labels": "Nommer les points de recharge",
     "distance_from": "Afficher la distance depuis (zone, personne ou véhicule)",
     "sort_by_distance": "Site le plus proche en premier",
+    "range_entity": "Autonomie de la voiture (capteur, grise les sites hors d'autonomie)",
     "only_free": "Seulement les sites avec un point libre",
     "layout": "Disposition",
     "layouts": {
@@ -56,7 +61,10 @@
     "distance": "Distance",
     "filter": "Filtre de prise et de puissance",
     "navigate": "Afficher « Itinéraire » aux sites avec un point libre",
+    "tap_action": "Action au toucher d'un point de recharge ou d'une tuile",
+    "hold_action": "Action en maintenant appuyé",
     "badge": {
+      "nearest_free_from": "Afficher le site libre le plus proche, mesuré depuis (zone, personne ou véhicule)",
       "entity": "Site",
       "name": "Nom",
       "show_name": "Afficher le nom"

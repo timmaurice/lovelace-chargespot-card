@@ -26,6 +26,7 @@ As of: 2026-12-15
 
 ## Done
 
+- Closed stations show as closed (EnBW Charge Stations' "Open now"); "data outdated" when Public EV Chargers says so; badge for the nearest free site (`nearest_free_from`); sites beyond the car's range greyed out (`range_entity`); `tap_action` and `hold_action`.
 - EnBW Charge Stations (mKenfenheuer) supported: a replay of real API answers matched ha-enbw on 22 of 22 points, and two live entries are right. Its limits (no operator change time, history of on/off only) are in the README.
 - Logo (`icon.png`) for the App Store page; GitHub description and topics name all providers.
 - Spanish, Dutch, French and Italian; Spain shown for chargecloud and EnBW (both checked live in Madrid and Barcelona).

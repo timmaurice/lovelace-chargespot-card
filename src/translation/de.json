@@ -7,14 +7,18 @@
       "available": "Frei",
       "occupied": "Belegt",
       "out_of_order": "Außer Betrieb",
+      "closed": "Geschlossen",
       "unknown": "Unbekannt",
       "no_data": "Keine Daten"
     },
     "just_freed": "gerade frei",
+    "outdated": "Daten veraltet",
+    "out_of_range": "außer Reichweite",
     "since": "seit {duration}",
     "trend": "Freie Ladepunkte im Schnitt, letzte {hours} Std.",
     "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei",
     "none_free": "Gerade hat kein Standort einen freien Ladepunkt.",
+    "none_free_short": "keiner frei",
     "navigate": "Navigieren",
     "none_match": "Kein Ladepunkt passt zum Stecker- und Leistungsfilter.",
     "period_day": "24 Std.",
@@ -43,6 +47,7 @@
     "point_labels": "Ladepunkte benennen",
     "distance_from": "Entfernung anzeigen von (Zone, Person oder Fahrzeug)",
     "sort_by_distance": "Nächsten Standort zuerst",
+    "range_entity": "Reichweite des Autos (Sensor, graut Standorte außer Reichweite aus)",
     "only_free": "Nur Standorte mit freiem Ladepunkt",
     "layout": "Darstellung",
     "layouts": {
@@ -56,7 +61,10 @@
     "distance": "Entfernung",
     "filter": "Stecker- und Leistungsfilter",
     "navigate": "„Navigieren“ bei Standorten mit freiem Punkt zeigen",
+    "tap_action": "Aktion beim Tippen auf einen Ladepunkt oder eine Kachel",
+    "hold_action": "Aktion bei langem Drücken",
     "badge": {
+      "nearest_free_from": "Nächsten freien Standort zeigen, gemessen von (Zone, Person oder Fahrzeug)",
       "entity": "Standort",
       "name": "Name",
       "show_name": "Name zeigen"

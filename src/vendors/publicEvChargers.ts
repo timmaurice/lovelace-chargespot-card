@@ -1,4 +1,5 @@
 import type { Connector, Vendor } from '../types.js';
+import { siblings } from './shared/device.js';
 
 /**
  * Public EV Chargers (MartinKist/ha-public-ev-chargers): German AFIR live data from MobiData BW's OCPDB,
@@ -17,5 +18,10 @@ export const publicEvChargers: Vendor = {
       : undefined,
   // The operator is the device's manufacturer ("Tesla, Inc."); the device name is only the address.
   operator: (hass, entityId) => hass.devices?.[hass.entities?.[entityId]?.device_id ?? '']?.manufacturer,
+  // Its location's "Realtime data outdated" sensor: the source sent no fresh status for a while.
+  outdated: (hass, entityId) =>
+    siblings(hass, entityId).some(
+      (e) => e.translation_key === 'realtime_data_outdated' && hass.states[e.entity_id]?.state === 'on',
+    ),
   changedAt: ({ status_last_updated }) => (typeof status_last_updated === 'string' ? status_last_updated : undefined),
 };
