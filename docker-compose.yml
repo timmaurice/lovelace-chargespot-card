@@ -1,7 +1,7 @@
 services:
   homeassistant:
     container_name: ha-chargespot-card-test
-    image: ghcr.io/home-assistant/home-assistant:2026.12.0
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     volumes:
       - ./test/ha-config:/config
       - ./dist:/config/www/chargespot-card:ro
