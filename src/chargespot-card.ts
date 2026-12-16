@@ -377,7 +377,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     if (!stateObj) {
       return html`<div class="warning">${localize(this.hass, 'card.entity_not_found', { entity: entityId })}</div>`;
     }
-    const { label, icon, power } = describePoint(stateObj, this.hass.language);
+    const { label, icon, power } = describePoint(stateObj, this.hass.language, this.hass);
     const custom = this._config.labels?.[entityId];
     const status = availability(stateObj.state);
     const id = evseId(this.hass, entityId, stateObj);
@@ -466,7 +466,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   private _renderKinds(station: Station): TemplateResult[] {
-    const kinds = summarizeKinds(station.points, this.hass.language);
+    const kinds = summarizeKinds(station.points, this.hass.language, this.hass);
     // With a single kind the header's count already says it all.
     const counted = kinds.length > 1;
     return kinds.map(

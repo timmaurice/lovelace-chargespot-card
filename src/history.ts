@@ -177,7 +177,8 @@ export class ChargeSpotHistory extends LitElement {
                 const siblings = station.points
                   .map((p) => evseId(this.hass, p.entityId, p.stateObj))
                   .filter((evse): evse is string => !!evse);
-                const name = this.labels[entityId] ?? (stateObj ? describePoint(stateObj, lang).label : entityId);
+                const name =
+                  this.labels[entityId] ?? (stateObj ? describePoint(stateObj, lang, this.hass).label : entityId);
                 // The end of the EVSE ID that tells the point apart, "1" or, where pillars repeat numbers, "E903075*1".
                 return lane(
                   [name, id && splitEvseId(id, siblings)[1]].filter(Boolean).join(' · '),

@@ -202,7 +202,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
   private _pointLabel(entityId: string): string {
     const stateObj = pointState(this.hass, entityId);
     const id = stateObj && evseId(this.hass, entityId, stateObj);
-    const plugs = stateObj && describePoint(stateObj, this.hass.language).label;
+    const plugs = stateObj && describePoint(stateObj, this.hass.language, this.hass).label;
     return [id ?? entityId, plugs].filter(Boolean).join(' · ');
   }
 

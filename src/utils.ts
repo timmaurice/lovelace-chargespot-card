@@ -283,13 +283,13 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
 }
 
 /**
- * The charging point's EVSE ID: an `evse_id` attribute if the provider sets one, else the device
- * identifier of a supported integration (chargecloud keeps it only there).
+ * The charging point's EVSE ID: an `evse_id` attribute if the provider sets one, else chargecloud's device
+ * identifier, where it keeps the ID. Other providers' identifiers are station IDs ("enbw_3457293"), no EVSE IDs.
  */
 export function evseId(hass: HomeAssistant, entityId: string, stateObj?: HassEntity): string | undefined {
   if (typeof stateObj?.attributes.evse_id === 'string') return stateObj.attributes.evse_id;
   const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
-  return device?.identifiers?.find(([domain]) => SUPPORTED_PLATFORMS.includes(domain))?.[1];
+  return device?.identifiers?.find(([domain]) => domain === 'chargecloud')?.[1];
 }
 
 /**
@@ -337,7 +337,11 @@ export function maxPowerKw(connectors: Connector[]): number | undefined {
 }
 
 /** What a point offers: its plugs, an icon for them and its power, e.g. "CCS · CHAdeMO", "150 kW DC". */
-export function describePoint(stateObj: HassEntity, language: string): { label: string; icon: string; power: string } {
+export function describePoint(
+  stateObj: HassEntity,
+  language: string,
+  hass?: HomeAssistant,
+): { label: string; icon: string; power: string } {
   const connectors = connectorsOf(stateObj);
   // A pillar can carry the same plug several times: "CCS", not "CCS · CCS · CCS".
   // In the card's fixed order: providers list the same pillar's plugs either way round.
@@ -350,15 +354,26 @@ export function describePoint(stateObj: HassEntity, language: string): { label: 
   const power = [kw ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(kw)} kW` : '', current]
     .filter(Boolean)
     .join(' ');
-  return { label: plugs.join(' · ') || stateObj.attributes.friendly_name || stateObj.entity_id, icon, power };
+  return { label: plugs.join(' · ') || ownName(stateObj, hass), icon, power };
+}
+
+/**
+ * A point's name for when it tells no plug (no data right now): its own part, "Charger 2", not its device's name in
+ * front of it as in the friendly name.
+ */
+function ownName(stateObj: HassEntity, hass?: HomeAssistant): string {
+  const name = stateObj.attributes.friendly_name || stateObj.entity_id;
+  const device = hass?.devices?.[hass.entities?.[stateObj.entity_id]?.device_id ?? ''];
+  const prefix = device?.name_by_user || device?.name;
+  return prefix && name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length).trim() : name;
 }
 
 /** A site's points counted per kind (plugs and power), in the order the kinds first appear. */
-export function summarizeKinds(points: Station['points'], language: string) {
+export function summarizeKinds(points: Station['points'], language: string, hass?: HomeAssistant) {
   const kinds = new Map<string, ReturnType<typeof describePoint> & { free: number; total: number; states: string[] }>();
   for (const { stateObj } of points) {
     if (!stateObj) continue;
-    const kind = describePoint(stateObj, language);
+    const kind = describePoint(stateObj, language, hass);
     const key = `${kind.label}|${kind.power}`;
     if (!kinds.has(key)) kinds.set(key, { ...kind, free: 0, total: 0, states: [] });
     const entry = kinds.get(key)!;

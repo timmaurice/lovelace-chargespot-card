@@ -473,6 +473,20 @@ describe('EnBW (kegelmeier/ha-enbw)', () => {
     expect(site.points.map((p) => p.entityId)).toEqual([point1.entity_id, point2.entity_id]);
   });
 
+  it('names a point without data by its own part, and takes no station ID for its EVSE ID', () => {
+    // ha-enbw drops the attributes while a point has no data.
+    const silent = point('sensor.hbf_charger_3', 'unknown', {
+      friendly_name: 'Europaplatz 1, 10557 Berlin, DE Charger 3',
+    });
+    const withIt: HomeAssistant = {
+      ...enbw,
+      states: { ...enbw.states, [silent.entity_id]: silent },
+      entities: { ...enbw.entities, [silent.entity_id]: entity(silent.entity_id, 'charge_point_status') },
+    };
+    expect(describePoint(silent, 'de', withIt).label).toBe('Charger 3');
+    expect(evseId(withIt, silent.entity_id, silent)).toBeUndefined();
+  });
+
   it('reads plug names, power and status', () => {
     expect(describePoint(point1, 'de')).toMatchObject({ label: 'CCS', icon: 'mdi:ev-plug-ccs2', power: '150 kW DC' });
     expect(describePoint(point2, 'de')).toMatchObject({ label: 'Type 2', power: '22 kW AC' });
