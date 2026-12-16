@@ -40,7 +40,8 @@ updates:
           - '*'
 
   # The Home Assistant test image is pinned to a release in docker-compose.yml; this
-  # bumps the pin so the tests keep running against a current Home Assistant.
+  # bumps the pin so the tests keep running against a current Home Assistant. It comes
+  # from ghcr.io: Docker Hub's limit on anonymous pulls broke e2e runs on shared runners.
   - package-ecosystem: 'docker-compose'
     directory: '/'
     schedule:
@@ -50,6 +51,6 @@ updates:
     # HA ships a patch release almost every week; for the test container
     # the monthly release (2026.12.0, 2027.1.0, …) is enough.
     ignore:
-      - dependency-name: 'homeassistant/home-assistant'
+      - dependency-name: 'ghcr.io/home-assistant/home-assistant'
         update-types:
           - 'version-update:semver-patch'
