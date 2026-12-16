@@ -8,6 +8,7 @@ import {
   HomeAssistant,
   Vendor,
 } from './types.js';
+import { localize } from './localize';
 import { VENDORS } from './vendors/index.js';
 import { siblings } from './vendors/shared/device.js';
 
@@ -332,7 +333,7 @@ export function summarizeKinds(points: Station['points'], language: string) {
     entry.states.push(stateObj.state);
     if (availability(stateObj.state) === 'available') entry.free++;
   }
-  return [...kinds.values()].map(({ states, ...kind }) => ({ ...kind, level: groupLevel(states) }));
+  return [...kinds.values()].map((kind) => ({ ...kind, level: groupLevel(kind.states) }));
 }
 
 /** Latitude and longitude from an entity's attributes, as zones, persons and device trackers carry them. */
@@ -384,6 +385,16 @@ export function formatDistance(km: number, language: string, imperial = false): 
  * towards a site's share of free points: Fastned, say, sends EnBW no live status at all.
  */
 export const told = (status: Availability) => status !== 'unknown' && status !== 'no_data';
+
+/**
+ * "3 of 8 free" for the states of some points, or "status unknown" when none of them tells one: "0 of 21 free"
+ * would read as full where the provider simply sends no live status (Fastned via EnBW).
+ */
+export function freeLabel(hass: HomeAssistant, states: (string | undefined)[]): string {
+  const known = states.map(availability).filter(told);
+  if (!known.length) return localize(hass, 'card.status_unknown');
+  return localize(hass, 'card.free', { free: known.filter((a) => a === 'available').length, total: states.length });
+}
 
 export const freeCount = (station: Station) =>
   station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
@@ -550,23 +561,63 @@ export function freeShareSlots(segments: Segment[], start: number, end: number, 
   });
 }
 
-/** Per hour of the day (local time), the share of the time with data that had `status`; undefined without data. */
-export function hourlyShare(segments: Segment[], status: Availability): (number | undefined)[] {
-  const known = Array<number>(24).fill(0);
-  const hit = Array<number>(24).fill(0);
+/**
+ * Per weekday (Monday first) and hour of the day, local time, from a site's timeline: the average share of its
+ * points that were free, and the share of the time none was; undefined without told data.
+ */
+export function weekHours(segments: Segment[]): ({ free: number; full: number } | undefined)[][] {
+  const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+  const [known, free, full] = [grid(), grid(), grid()];
   for (const s of segments) {
-    if (s.status === 'no_data') continue;
+    if (!s.total) continue;
     for (let t = s.from; t < s.to;) {
       const d = new Date(t);
-      const hour = d.getHours();
+      const [day, hour] = [(d.getDay() + 6) % 7, d.getHours()];
       d.setMinutes(60, 0, 0); // the next full hour
       const next = Math.min(d.getTime(), s.to);
-      known[hour] += next - t;
-      if (s.status === status) hit[hour] += next - t;
+      known[day][hour] += next - t;
+      free[day][hour] += (s.free! / s.total) * (next - t);
+      if (s.status === 'occupied') full[day][hour] += next - t;
       t = next;
     }
   }
-  return known.map((k, h) => (k ? hit[h] / k : undefined));
+  return known.map((row, day) =>
+    row.map((k, h) => (k ? { free: free[day][h] / k, full: full[day][h] / k } : undefined)),
+  );
+}
+
+/**
+ * How long a point's finished occupations lasted, in ms: from occupied to the next told status that is not.
+ * One already going on when the history starts is left out, as its start is unknown.
+ */
+export function occupations(entries: { s: string; lu: number }[] = []): number[] {
+  const lengths: number[] = [];
+  let from: number | undefined;
+  entries.forEach((e, i) => {
+    const status = availability(e.s);
+    if (!told(status)) return;
+    if (status === 'occupied') from ??= i ? e.lu * 1000 : -1;
+    else {
+      if (from !== undefined && from >= 0) lengths.push(e.lu * 1000 - from);
+      from = undefined;
+    }
+  });
+  return lengths;
+}
+
+/** The fewest finished occupations at a site for an estimate of how long one lasts. */
+const MIN_OCCUPATIONS = 3;
+
+/** The median of the site's finished occupations in ms, and how many it rests on; undefined with too few. */
+export function typicalOccupation(
+  history: HistoryStates,
+  entityIds: string[],
+): { median: number; count: number } | undefined {
+  const lengths = entityIds.flatMap((id) => occupations(history[id])).sort((a, b) => a - b);
+  if (lengths.length < MIN_OCCUPATIONS) return undefined;
+  const mid = lengths.length / 2;
+  const median = Number.isInteger(mid) ? (lengths[mid - 1] + lengths[mid]) / 2 : lengths[Math.floor(mid)];
+  return { median, count: lengths.length };
 }
 
 /** Full hours (local time) after `start` and up to `end` whose hour is a multiple of `step`: the axis ticks. */

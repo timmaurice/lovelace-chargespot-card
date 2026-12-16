@@ -32,8 +32,12 @@
     "whole_site": "Ganzer Standort",
     "full_total": "{total} voll belegt ({share}) · längste {longest}",
     "never_full": "nie voll belegt",
-    "typical_day": "Typischer Tag: so oft voll belegt",
-    "typical_hour": "{hour}: {share} der Zeit voll belegt"
+    "typical_week": "Typische Woche: wie viele Punkte meist frei sind",
+    "typical_hour": "{hour}: im Schnitt {free} von {total} frei · {full} der Zeit voll",
+    "free_soon": "frei in ca. {duration}",
+    "site_free_soon": "ein Punkt frei in ca. {duration}",
+    "free_soon_title": "Schätzung: ein Ladevorgang dauert hier meist {duration} (aus {count} Ladevorgängen)",
+    "status_unknown": "Status unbekannt"
   },
   "editor": {
     "title": "Titel",
@@ -59,7 +63,8 @@
     "layout": "Darstellung",
     "layouts": {
       "list": "Liste",
-      "tile": "Kacheln"
+      "tile": "Kacheln",
+      "compact": "Kompakt"
     },
     "plugs": "Nur diese Stecker",
     "min_power": "Mindestleistung",
@@ -75,6 +80,7 @@
       "entity": "Standort",
       "name": "Name",
       "show_name": "Name zeigen"
-    }
+    },
+    "free_soon": "Schätzen, wann belegte Punkte frei werden"
   }
 }

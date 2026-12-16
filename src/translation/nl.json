@@ -32,8 +32,12 @@
     "whole_site": "Hele locatie",
     "full_total": "{total} vol ({share}) · langste {longest}",
     "never_full": "nooit vol",
-    "typical_day": "Typische dag: hoe vaak vol",
-    "typical_hour": "{hour}: {share} van de tijd vol"
+    "typical_week": "Typische week: hoeveel punten meestal vrij zijn",
+    "typical_hour": "{hour}: gemiddeld {free} van {total} vrij · {full} van de tijd vol",
+    "free_soon": "vrij over ca. {duration}",
+    "site_free_soon": "een punt vrij over ca. {duration}",
+    "free_soon_title": "Schatting: laden duurt hier meestal {duration} (uit {count} laadsessies)",
+    "status_unknown": "status onbekend"
   },
   "editor": {
     "title": "Titel",
@@ -59,7 +63,8 @@
     "layout": "Weergave",
     "layouts": {
       "list": "Lijst",
-      "tile": "Tegels"
+      "tile": "Tegels",
+      "compact": "Compact"
     },
     "plugs": "Alleen deze stekkers",
     "min_power": "Minimaal vermogen",
@@ -75,6 +80,7 @@
       "entity": "Locatie",
       "name": "Naam",
       "show_name": "Naam tonen"
-    }
+    },
+    "free_soon": "Schatten wanneer bezette punten vrijkomen"
   }
 }

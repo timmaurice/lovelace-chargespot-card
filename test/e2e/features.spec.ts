@@ -14,7 +14,7 @@ const card = (config: Record<string, unknown> = {}) => ({
 });
 
 // One view per feature, so each test addresses its card by view index.
-const VIEW = { list: 0, noNavigate: 1, ccs: 2, fast: 3, tile: 4, badge: 5 };
+const VIEW = { list: 0, noNavigate: 1, ccs: 2, fast: 3, tile: 4, badge: 5, compact: 6 };
 
 let urlPath: string;
 
@@ -27,6 +27,7 @@ test.beforeAll(async () => {
       card({ min_power: 100 }),
       card({ layout: 'tile' }),
       { badges: [{ type: 'custom:chargespot-badge', entity: 'sensor.e2e_alex_2' }], cards: [] },
+      card({ layout: 'compact', title: 'E2E', title_summary: true }),
     ],
   });
 });
@@ -103,6 +104,31 @@ test('shows the free count of a site as a badge, and a tap opens its history', a
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.lane')).toHaveCount(4);
   await dialog.locator('.close').click();
+  await expect(page.locator('chargespot-history')).toHaveCount(0);
+  expect(consoleErrors.filter((text) => /chargespot/i.test(text))).toEqual([]);
+});
+
+test('shows one row per site in the compact layout, and the title chip opens all sites', async ({
+  page,
+  consoleErrors,
+}) => {
+  await open(page, VIEW.compact);
+  const rows = page.locator('chargespot-card .station.compact');
+  await expect(rows).toHaveCount(2, { timeout: 60_000 });
+  await expect(rows.locator('.summary')).toHaveText(['1 of 3 free', '2 of 2 free']);
+  // Coloured by the share of free points, like tiles and bars.
+  await expect(rows.first().locator('.summary')).toHaveAttribute('style', /--cs-shade: color-mix/);
+
+  await page.locator('chargespot-card .card-header .summary').click();
+  const dialog = page.locator('chargespot-history dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.lane-name')).toHaveText(['All sites', 'E2E Alexanderplatz', 'E2E Europaplatz']);
+  // The 7-day view folds the history into a typical week.
+  await dialog.getByRole('button', { name: '7 days' }).click();
+  await expect(dialog.locator('.typical .days span')).toHaveCount(7);
+  await expect(dialog.locator('.typical rect')).not.toHaveCount(0);
+
+  await page.keyboard.press('Escape');
   await expect(page.locator('chargespot-history')).toHaveCount(0);
   expect(consoleErrors.filter((text) => /chargespot/i.test(text))).toEqual([]);
 });

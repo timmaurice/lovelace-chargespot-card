@@ -1,0 +1,65 @@
+{
+  "prefix": "demo",
+  "manufacturer": "Demo",
+  "sites": {
+    "alex": [
+      "Schnellladepark Alexanderplatz",
+      "Alexanderstraße 7",
+      "10178",
+      52.5222,
+      13.4155,
+      {
+        "standard": "IEC_62196_T2_COMBO",
+        "power_type": "DC",
+        "max_power": 300,
+        "format": "CABLE"
+      }
+    ],
+    "potsdam": [
+      "Parkhaus Potsdamer Platz",
+      "Potsdamer Platz 5",
+      "10785",
+      52.5096,
+      13.3759,
+      {
+        "standard": "IEC_62196_T2",
+        "power_type": "AC_3_PHASE",
+        "max_power": 22,
+        "format": "SOCKET"
+      }
+    ],
+    "tempelhof": [
+      "Tempelhofer Damm",
+      "Tempelhofer Damm 2",
+      "12101",
+      52.4823,
+      13.3858,
+      {
+        "standard": "IEC_62196_T2_COMBO",
+        "power_type": "DC",
+        "max_power": 150,
+        "format": "CABLE"
+      }
+    ]
+  },
+  "points": [
+    ["alex_1", "alex", "DE*DEM*E0101*1", "AVAILABLE"],
+    ["alex_2", "alex", "DE*DEM*E0101*2", "CHARGING"],
+    ["alex_3", "alex", "DE*DEM*E0101*3", "CHARGING"],
+    ["alex_4", "alex", "DE*DEM*E0101*4", "AVAILABLE"],
+    ["alex_5", "alex", "DE*DEM*E0101*5", "CHARGING"],
+    ["alex_6", "alex", "DE*DEM*E0101*6", "OUTOFORDER"],
+    ["potsdam_1", "potsdam", "DE*DEM*E0102*1", "AVAILABLE"],
+    ["potsdam_2", "potsdam", "DE*DEM*E0102*2", "CHARGING"],
+    ["potsdam_3", "potsdam", "DE*DEM*E0102*3", "AVAILABLE"],
+    ["potsdam_4", "potsdam", "DE*DEM*E0102*4", "AVAILABLE"],
+    ["potsdam_5", "potsdam", "DE*DEM*E0102*5", "CHARGING"],
+    ["potsdam_6", "potsdam", "DE*DEM*E0102*6", "AVAILABLE"],
+    ["potsdam_7", "potsdam", "DE*DEM*E0102*7", "CHARGING"],
+    ["potsdam_8", "potsdam", "DE*DEM*E0102*8", "AVAILABLE"],
+    ["tempelhof_1", "tempelhof", "DE*DEM*E0103*1", "CHARGING"],
+    ["tempelhof_2", "tempelhof", "DE*DEM*E0103*2", "CHARGING"],
+    ["tempelhof_3", "tempelhof", "DE*DEM*E0103*3", "CHARGING"],
+    ["tempelhof_4", "tempelhof", "DE*DEM*E0103*4", "CHARGING"]
+  ]
+}

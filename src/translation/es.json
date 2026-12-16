@@ -32,8 +32,12 @@
     "whole_site": "Toda la estación",
     "full_total": "llena {total} ({share}) · la más larga {longest}",
     "never_full": "nunca llena",
-    "typical_day": "Día típico: con qué frecuencia estuvo llena",
-    "typical_hour": "{hour}: llena el {share} del tiempo"
+    "typical_week": "Semana típica: cuántos puntos suelen estar libres",
+    "typical_hour": "{hour}: de media {free} de {total} libres · llena el {full} del tiempo",
+    "free_soon": "libre en unos {duration}",
+    "site_free_soon": "un punto libre en unos {duration}",
+    "free_soon_title": "Estimación: una carga aquí suele durar {duration} (de {count} cargas)",
+    "status_unknown": "estado desconocido"
   },
   "editor": {
     "title": "Título",
@@ -59,7 +63,8 @@
     "layout": "Diseño",
     "layouts": {
       "list": "Lista",
-      "tile": "Mosaicos"
+      "tile": "Mosaicos",
+      "compact": "Compacto"
     },
     "plugs": "Solo estos conectores",
     "min_power": "Potencia mínima",
@@ -75,6 +80,7 @@
       "entity": "Emplazamiento",
       "name": "Nombre",
       "show_name": "Mostrar nombre"
-    }
+    },
+    "free_soon": "Estimar cuándo se liberan los puntos ocupados"
   }
 }

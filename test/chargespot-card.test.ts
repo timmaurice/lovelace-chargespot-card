@@ -31,7 +31,9 @@ import {
   bridgeRestarts,
   freeShareSlots,
   siteSegments,
-  hourlyShare,
+  weekHours,
+  occupations,
+  typicalOccupation,
   axisTicks,
   operatorName,
   pointState,
@@ -204,7 +206,7 @@ describe('statusSegments and occupiedStats', () => {
   });
 });
 
-describe('siteSegments, hourlyShare and axisTicks', () => {
+describe('siteSegments, weekHours and axisTicks', () => {
   it('is free while one point is, full while all are taken', () => {
     const at = (h: number) => (h * hour) / 1000;
     const history = {
@@ -232,21 +234,26 @@ describe('siteSegments, hourlyShare and axisTicks', () => {
     ]);
   });
 
-  it('folds spans into hours of the day and puts ticks on full hours', () => {
+  it('folds spans into weekdays and hours and puts ticks on full hours', () => {
+    // 1 January 2026 was a Thursday: row 3 with Monday first.
     const t = (h: number, m = 0) => new Date(2026, 0, 1, h, m).getTime();
-    // Full from 10:30 to 11:00, free until 12:00, no data after.
-    const share = hourlyShare(
-      [
-        { from: t(10), to: t(10, 30), status: 'available' },
-        { from: t(10, 30), to: t(11), status: 'occupied' },
-        { from: t(11), to: t(12), status: 'available' },
-        { from: t(12), to: t(13), status: 'no_data' },
-      ],
-      'occupied',
-    );
-    expect(share[10]).toBe(0.5);
-    expect(share[11]).toBe(0);
-    expect(share[12]).toBeUndefined();
+    // Both of two points free, then none from 10:30, one from 11:00, no data from 12:00.
+    const week = weekHours([
+      { from: t(10), to: t(10, 30), status: 'available', free: 2, total: 2 },
+      { from: t(10, 30), to: t(11), status: 'occupied', free: 0, total: 2 },
+      { from: t(11), to: t(12), status: 'available', free: 1, total: 2 },
+      { from: t(12), to: t(13), status: 'no_data', free: 0, total: 0 },
+    ]);
+    const thursday = week[3];
+    expect(thursday[10]).toEqual({ free: 0.5, full: 0.5 });
+    expect(thursday[11]).toEqual({ free: 0.5, full: 0 });
+    expect(thursday[12]).toBeUndefined();
+    expect(
+      week
+        .filter((day, d) => d !== 3)
+        .flat()
+        .every((x) => x === undefined),
+    ).toBe(true);
     expect(axisTicks(t(10, 30), t(10, 30) + 24 * hour, 6).map((x) => new Date(x).getHours())).toEqual([12, 18, 0, 6]);
   });
 });
@@ -260,6 +267,39 @@ describe('freeShareSlots', () => {
     ];
     expect(freeShareSlots(segments, 0, 4 * hour, 2)).toEqual([1, 0.5]);
     expect(freeShareSlots(segments, 0, 4 * hour, 4)).toEqual([1, 1, 0.5, undefined]);
+  });
+});
+
+describe('occupations and typicalOccupation', () => {
+  const at = (min: number) => min * 60;
+  it('measures finished occupations, not one under way at the start, across unknown and no data', () => {
+    expect(
+      occupations([
+        { s: 'CHARGING', lu: at(0) }, // already going on: its start is unknown
+        { s: 'AVAILABLE', lu: at(10) },
+        { s: 'CHARGING', lu: at(20) },
+        { s: 'unavailable', lu: at(30) },
+        { s: 'UNKNOWN', lu: at(35) },
+        { s: 'CHARGING', lu: at(40) },
+        { s: 'AVAILABLE', lu: at(60) },
+        { s: 'CHARGING', lu: at(70) }, // still going on
+      ]).map((ms) => ms / 60_000),
+    ).toEqual([40]);
+  });
+
+  it('takes the median of a site, only from three occupations on', () => {
+    const point = (...lengths: number[]) =>
+      lengths.flatMap((l, i) => [
+        { s: 'CHARGING', lu: at(i * 100 + 1) },
+        { s: 'AVAILABLE', lu: at(i * 100 + 1 + l) },
+      ]);
+    const free = [{ s: 'AVAILABLE', lu: at(0) }];
+    expect(typicalOccupation({ a: [...free, ...point(30, 50)] }, ['a'])).toBeUndefined();
+    expect(typicalOccupation({ a: [...free, ...point(30, 50)], b: [...free, ...point(20)] }, ['a', 'b'])).toEqual({
+      median: 30 * 60_000,
+      count: 3,
+    });
+    expect(typicalOccupation({ a: [...free, ...point(10, 20, 30, 50)] }, ['a'])?.median).toBe(25 * 60_000);
   });
 });
 
@@ -1098,6 +1138,8 @@ describe('ChargeSpotCard', () => {
     const root = await render({ entities: ['sensor.d'] });
     expect(root.querySelector('.status')?.textContent).toBe('Keine Daten');
     expect(root.querySelector('.status')?.classList.contains('no_data')).toBe(true);
+    // Not "0 von 1 frei": nothing says the point is taken.
+    expect(root.querySelector('.station .summary')?.textContent?.trim()).toBe('Status unbekannt');
     delete hass.states['sensor.d'];
   });
 
@@ -1146,6 +1188,61 @@ describe('ChargeSpotCard', () => {
     await (silent.host as ChargeSpotCard).updateComplete;
     expect(bars(silent).slice(-6)).toEqual(Array(6).fill(['fill: var(--cs-unknown)', '2']));
     delete (history as Record<string, unknown>)['sensor.c'];
+  });
+
+  it('estimates when a busy point frees up from the finished occupations at the site', async () => {
+    pinClock();
+    const saved = history['sensor.b'];
+    const ago = (h: number) => (now - h * hour) / 1000;
+    // Charging for 8 h, 8 h and 45 min before; charging again for 6 h: the median says 2 h to go.
+    history['sensor.b'] = [
+      { s: 'AVAILABLE', lu: ago(24) },
+      { s: 'CHARGING', lu: ago(23) },
+      { s: 'AVAILABLE', lu: ago(15) },
+      { s: 'CHARGING', lu: ago(14.9) },
+      { s: 'AVAILABLE', lu: ago(6.9) },
+      { s: 'CHARGING', lu: ago(6.8) },
+      { s: 'AVAILABLE', lu: ago(6.05) },
+      { s: 'CHARGING', lu: ago(6) },
+    ];
+    try {
+      const root = await render({ entities: ['sensor.b'], free_soon: true });
+      await new Promise((resolve) => setTimeout(resolve));
+      await (root.host as ChargeSpotCard).updateComplete;
+      const soon = root.querySelector('.point .soon')!;
+      expect(soon.textContent).toBe('frei in ca. 2 Std.');
+      expect(soon.getAttribute('title')).toBe(
+        'Schätzung: ein Ladevorgang dauert hier meist 8 Std. (aus 3 Ladevorgängen)',
+      );
+      // None free at the site: the header says when the first one likely is.
+      expect(root.querySelector('.address-row .soon')?.textContent).toBe('ein Punkt frei in ca. 2 Std.');
+
+      // Off by default.
+      const off = await render({ entities: ['sensor.b'] });
+      await new Promise((resolve) => setTimeout(resolve));
+      await (off.host as ChargeSpotCard).updateComplete;
+      expect(off.querySelector('.soon')).toBeNull();
+    } finally {
+      history['sensor.b'] = saved;
+    }
+  });
+
+  it('shows one row per site in the compact layout, and a tap opens its history', async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.b', 'sensor.c'], layout: 'compact' });
+    expect(root.querySelector('.card-content')?.classList.contains('compact')).toBe(true);
+    const rows = [...root.querySelectorAll('.station.compact')];
+    expect(rows.map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Alexanderplatz Berlin 1 von 2 frei',
+      'Bahnhof 0 von 1 frei',
+    ]);
+    // No points, kinds or address lines.
+    expect(root.querySelector('.point, .kind, .address-row')).toBeNull();
+    rows[0].querySelector<HTMLButtonElement>('.header')!.click();
+    const card = root.host as ChargeSpotCard;
+    await card.updateComplete;
+    const dialog = root.querySelector('chargespot-history') as LitElement;
+    await dialog.updateComplete;
+    expect(dialog.shadowRoot!.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
   });
 
   it('spreads the bars over the configured period and can hide them', async () => {
@@ -1371,9 +1468,14 @@ describe('ChargeSpotCard', () => {
     dialog.querySelectorAll<HTMLButtonElement>('.period')[1].click();
     await new Promise((resolve) => setTimeout(resolve));
     await history.updateComplete;
-    expect(dialog.querySelectorAll('.typical rect')).toHaveLength(24);
-    expect(dialog.querySelector('.typical rect')?.getAttribute('data-tip')).toMatch(/: 0\s?% der Zeit voll belegt$/);
-    // Never full: green, on the same scale as the site timeline.
+    // A cell per weekday and hour with history (the last day reaches into 25 hour cells), and the current hour framed.
+    expect(dialog.querySelectorAll('.typical rect:not(.now)')).toHaveLength(25);
+    expect(dialog.querySelectorAll('.typical rect.now')).toHaveLength(1);
+    expect(dialog.querySelectorAll('.typical .days span')).toHaveLength(7);
+    expect(dialog.querySelector('.typical rect')?.getAttribute('data-tip')).toMatch(
+      /^\S+ \d+ Uhr: im Schnitt 2 von 2 frei · 0\s?% der Zeit voll$/,
+    );
+    // All free: green, on the same scale as the site timeline.
     expect(dialog.querySelector('.typical rect')?.getAttribute('style')).toBe(
       'fill: color-mix(in oklch, var(--cs-occupied) 0%, var(--cs-available))',
     );
@@ -1483,6 +1585,16 @@ describe('ChargeSpotCardEditor', () => {
       [],
     );
     expect(tile).toEqual(expect.arrayContaining(['distance_from', 'plugs', 'min_power']));
+  });
+
+  it('offers only the bars for compact rows, and the estimate for the list', async () => {
+    const names = async (config: Record<string, unknown>) => (await fields(config)).map((f) => f.name);
+    expect(await names({})).toContain('free_soon');
+    const compact = await names({ layout: 'compact' });
+    expect(compact).toEqual(expect.arrayContaining(['trend', 'trend_hours']));
+    expect(compact.filter((n) => ['collapsed', 'navigate', 'map_provider', 'free_soon'].includes(n))).toEqual([]);
+    const layouts = (await fields({})).find((f) => f.name === 'layout')!.selector!.select!.options;
+    expect(layouts.map((o) => o.label)).toEqual(['Liste', 'Kacheln', 'Kompakt']);
   });
 
   it('offers nearest site first only with a place to measure from', async () => {

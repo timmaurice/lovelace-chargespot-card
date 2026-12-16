@@ -10,11 +10,11 @@ import {
   formatDuration,
   freeShade,
   freeShareSlots,
-  hourlyShare,
   occupiedStats,
   queryHistory,
   siteTitle,
   splitEvseId,
+  weekHours,
   Segment,
   siteSegments,
   Station,
@@ -190,7 +190,7 @@ export class ChargeSpotHistory extends LitElement {
             )}
           <span class="now">${localize(this.hass, 'card.now')}</span>
         </div>
-        ${week && site.length ? this._typicalDay(site, lang, percent) : nothing}
+        ${week && site.length ? this._typicalWeek(site, lang, percent) : nothing}
       </dialog>
     `;
   }
@@ -247,29 +247,44 @@ export class ChargeSpotHistory extends LitElement {
   };
 
   /** The week's site timeline folded into one day: per hour, how much of the time no point was free. */
-  private _typicalDay(site: Segment[], lang: string, percent: Intl.NumberFormat): TemplateResult {
+  /** The week's site timeline folded into weekdays and hours: per cell, how many points were free on average. */
+  private _typicalWeek(site: Segment[], lang: string, percent: Intl.NumberFormat): TemplateResult {
     const hour = new Intl.DateTimeFormat(lang, { hour: 'numeric' });
+    const weekday = new Intl.DateTimeFormat(lang, { weekday: 'short' });
     const at = (h: number) => hour.format(new Date(2000, 0, 1, h));
+    // 1 January 2024 was a Monday.
+    const day = (d: number) => weekday.format(new Date(2024, 0, 1 + d));
+    const label = localize(this.hass, 'card.typical_week');
+    const now = new Date();
+    const total = this.station.points.length;
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     return html`
       <div class="typical">
-        <span class="lane-name">${localize(this.hass, 'card.typical_day')}</span>
-        <svg
-          class="hours"
-          viewBox="0 0 240 40"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label=${localize(this.hass, 'card.typical_day')}
-        >
-          ${hourlyShare(site, 'occupied').map((share, h) =>
-            share === undefined
-              ? nothing
-              : svg`<rect style="fill: ${freeShade(1 - share)}" x=${h * 10 + 1} y=${40 - Math.max(share, 0.02) * 40} width="8"
-                  height=${Math.max(share, 0.02) * 40}
-                  data-tip=${localize(this.hass, 'card.typical_hour', { hour: at(h), share: percent.format(share) })}></rect>`,
-          )}
-        </svg>
-        <div class="axis">
-          ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
+        <span class="lane-name">${label}</span>
+        <div class="week">
+          <div class="days">${[0, 1, 2, 3, 4, 5, 6].map((d) => html`<span>${day(d)}</span>`)}</div>
+          <svg class="hours" viewBox="0 0 240 70" preserveAspectRatio="none" role="img" aria-label=${label}>
+            ${weekHours(site).flatMap((row, d) =>
+              row.map((cell, h) =>
+                cell === undefined
+                  ? nothing
+                  : svg`<rect style="fill: ${freeShade(cell.free)}" x=${h * 10 + 0.5} y=${d * 10 + 0.5} width="9" height="9"
+                      data-tip=${localize(this.hass, 'card.typical_hour', {
+                        hour: `${day(d)} ${at(h)}`,
+                        free: number.format(cell.free * total),
+                        total,
+                        full: percent.format(cell.full),
+                      })}></rect>`,
+              ),
+            )}
+            ${
+              // Now: the current weekday and hour, framed.
+              svg`<rect class="now" x=${now.getHours() * 10 + 0.5} y=${((now.getDay() + 6) % 7) * 10 + 0.5} width="9" height="9"></rect>`
+            }
+          </svg>
+          <div class="axis">
+            ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
+          </div>
         </div>
       </div>
     `;

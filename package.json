@@ -25,7 +25,9 @@
     "docker:stop": "docker compose down",
     "prepare": "husky",
     "pretest:e2e": "node scripts/ensure-deps.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "prescreenshots": "node scripts/ensure-deps.mjs",
+    "screenshots": "HA_COMPOSE=docker-compose.demo.yml HA_TOKEN_FILE=../demo/.auth.json playwright test -c playwright.demo.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

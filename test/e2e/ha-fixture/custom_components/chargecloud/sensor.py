@@ -1,4 +1,12 @@
-"""One sensor per charging point, shaped like the real chargecloud sensors."""
+"""One sensor per charging point, shaped like the real chargecloud sensors.
+
+The e2e suite uses the points below. The demo instance (docker-compose.demo.yml) mounts its own list as
+/config/chargecloud_points.json: {"prefix", "manufacturer", "sites": {key: [name, street, postcode, lat, lon,
+connector]}, "points": [[key, site, EVSE ID, status]]}.
+"""
+
+import json
+from pathlib import Path
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -30,9 +38,9 @@ class ChargingPoint(SensorEntity):
     _attr_name = None
     _attr_should_poll = False
 
-    def __init__(self, key: str, site: str, evse_id: str, status: str) -> None:
-        name, street, postcode, lat, lon, connector = SITES[site]
-        self.entity_id = f"sensor.e2e_{key}"
+    def __init__(self, key, site, evse_id, status, sites=SITES, prefix="e2e", manufacturer="E2E") -> None:
+        name, street, postcode, lat, lon, connector = sites[site]
+        self.entity_id = f"sensor.{prefix}_{key}"
         self._attr_unique_id = evse_id
         self._attr_native_value = status
         self._attr_extra_state_attributes = {
@@ -44,9 +52,18 @@ class ChargingPoint(SensorEntity):
             "longitude": lon,
             "connectors": [connector],
         }
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, evse_id)}, name=name, manufacturer="E2E")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, evse_id)}, name=name, manufacturer=manufacturer)
+
+
+def _load(path: Path):
+    return json.loads(path.read_text()) if path.exists() else None
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    """Add every fixture charging point."""
-    async_add_entities(ChargingPoint(*point) for point in POINTS)
+    """Add every fixture charging point, or the demo's from its own list."""
+    custom = await hass.async_add_executor_job(_load, Path(hass.config.path("chargecloud_points.json")))
+    if custom is None:
+        async_add_entities(ChargingPoint(*point) for point in POINTS)
+        return
+    options = {"sites": custom["sites"], "prefix": custom["prefix"], "manufacturer": custom["manufacturer"]}
+    async_add_entities(ChargingPoint(*point, **options) for point in custom["points"])

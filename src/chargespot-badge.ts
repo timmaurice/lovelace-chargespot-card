@@ -6,6 +6,7 @@ import {
   arrangeStations,
   formatDistance,
   freeCount,
+  freeLabel,
   groupStations,
   knownSites,
   positionOf,
@@ -86,8 +87,6 @@ export class ChargeSpotBadge extends LitElement {
         >
       </div>`;
     }
-    const free = freeCount(site);
-    const total = site.points.length;
     const shade = siteShade(site);
     const away =
       distance === undefined
@@ -105,7 +104,12 @@ export class ChargeSpotBadge extends LitElement {
         <ha-icon .icon=${'mdi:ev-station'}></ha-icon>
         <span class="info">
           ${showName ? html`<span class="label">${this._config.name || siteTitle(site)}</span>` : nothing}
-          <span class="content">${localize(this.hass, 'card.free', { free, total })}${away}</span>
+          <span class="content"
+            >${freeLabel(
+              this.hass,
+              site.points.map((p) => p.stateObj?.state),
+            )}${away}</span
+          >
         </span>
       </div>
     `;

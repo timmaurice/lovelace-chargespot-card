@@ -32,8 +32,12 @@
     "whole_site": "Toute la station",
     "full_total": "complète {total} ({share}) · le plus long {longest}",
     "never_full": "jamais complète",
-    "typical_day": "Journée type : à quelle fréquence elle était complète",
-    "typical_hour": "{hour} : complète {share} du temps"
+    "typical_week": "Semaine type : combien de points sont libres en général",
+    "typical_hour": "{hour} : en moyenne {free} sur {total} libres · complète {full} du temps",
+    "free_soon": "libre dans env. {duration}",
+    "site_free_soon": "un point libre dans env. {duration}",
+    "free_soon_title": "Estimation : une recharge ici dure en général {duration} (sur {count} recharges)",
+    "status_unknown": "état inconnu"
   },
   "editor": {
     "title": "Titre",
@@ -59,7 +63,8 @@
     "layout": "Disposition",
     "layouts": {
       "list": "Liste",
-      "tile": "Tuiles"
+      "tile": "Tuiles",
+      "compact": "Compact"
     },
     "plugs": "Seulement ces prises",
     "min_power": "Puissance minimale",
@@ -75,6 +80,7 @@
       "entity": "Site",
       "name": "Nom",
       "show_name": "Afficher le nom"
-    }
+    },
+    "free_soon": "Estimer quand les points occupés se libèrent"
   }
 }

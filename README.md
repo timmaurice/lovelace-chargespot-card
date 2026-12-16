@@ -9,26 +9,54 @@
 
 A custom Lovelace card for Home Assistant that shows the live availability of public EV charging points, grouped by site, so you see at a glance where you can plug in. It reads seven charging integrations, from chargecloud, EnBW and Public EV Chargers in Germany to ich-tanke-strom.ch in Switzerland, ladestellen.at in Austria and ChargePoint in North America: see [Supported integrations](#supported-integrations).
 
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="Card Screenshot" width="420" />
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="The card: sites with their points, bars and free counts" width="420" />
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week.png" alt="History dialog with the typical week" width="400" />
+
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-compact.png" alt="Compact layout" width="320" />
 <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile.png" alt="Tile layout" width="320" />
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badge" width="320" />
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badges" width="320" />
 
 ## Features
 
-- Groups charging points by the site they stand at, with a "6 of 10 free" count per site.
-- Shows each point's plug type, power in kW, AC or DC, and its EVSE ID with the point's number on site in bold.
-- Shows for how long a point has been occupied or out of order. The time comes from the recorder history, so it survives a restart of Home Assistant.
-- Says "No data" when the integration has no answer, instead of guessing a status.
-- A tap on the bars, or on the site's free count (which also works with the bars switched off), opens the history of every point over 24 hours or 7 days. On top, one timeline for the whole site fades from green (all free) through yellow (a quarter free) to red (none free), in half-hour averages (two hours over 7 days); below it each point has its own, with its current status as a dot, how long and which share of the time it was occupied, and its longest occupation. Hover or tap a stretch for its status, length and time. In the 7-day view a typical day shows, per hour, how often the site was full: the hour to avoid. A restart of Home Assistant or the integration leaves no gap: up to an hour without data is filled with the status from before.
-- Small bar chart per site with the average free points over the last 24 hours, or any period up to 7 days. Each bar's colour runs from green (all free) through yellow (a quarter free) to red (none free), like the history's site timeline; the free counts, the title's chip and the icon of a tile or badge take the same colour from the share free right now (out of order and closed keep red and grey). Points whose status the provider does not tell (unknown, no data) are left out of the share; a site without any told status stays grey. Hover a bar for its time and value.
-- Sites fold and unfold with a tap; folded sites show one line per plug type and power.
-- Shows how far each site is from your home zone, a person or your car, puts the nearest first and can hide sites without a free point, so the nearest free charging point is on top.
+**At a glance**
+
+- **Sites, not sensors:** the points of a site in one group, with a "6 of 10 free" count.
+- **Colours you can read from afar:** green when all points are free, yellow when a quarter is, red when none is.
+- **Occupied for:** how long a point has been busy or out of order, taken from the recorder, so it survives a restart.
+- **Free soon** (option): an estimate of when a busy point frees up, from how long charging there usually takes.
+- **Honest about gaps:** "No data" or "status unknown" instead of a guessed status.
+
+**History**
+
+- **Bars per site:** the average free points over the last 24 hours, or up to 7 days.
+- **History dialog:** a tap on the bars or the count shows the whole site and every point over 24 hours or 7 days.
+- **Typical week:** a heatmap of how many points are usually free on each weekday and hour, with the current hour framed.
+
+**Finding the right charger**
+
+- **Distance and order:** how far each site is from home, a person or your car; nearest first, full sites hidden if you like.
+- **Out of range:** with your car's range sensor, sites it cannot reach are greyed out.
+- **Navigate:** addresses open Google Maps, Apple Maps or Waze, and "Navigate" starts route guidance to a site with a free point.
+- **Filters:** only the plugs and the power your car needs, e.g. CCS from 50 kW.
+
+**Layouts and editing**
+
+- **List, compact or tiles:** full detail, one row per site, or one tile per site like Home Assistant's tile card.
+- **Badge:** "3 of 10 free" at the top of a dashboard, for one site or the nearest one with a free point.
+- **Visual editor:** tick whole sites, drag them into order, and give sites and points your own names.
+
+<details>
+<summary><b>How the colours and the history work</b></summary>
+
+<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history.png" alt="History dialog over 24 hours" width="400" />
+
+- A site's colour comes from its share of free points right now (counts, title chip, tile and badge icons) or over a slot of time (bars, the dialog's site timeline, the typical week). Out of order and closed sites keep red and grey. Points whose status the provider does not tell (unknown, no data) are left out of the share; a site where no point tells one says "status unknown" (Fastned sends EnBW none).
+- The dialog's site timeline fades between half-hour averages (two hours over 7 days); each point below has its own timeline with its current status as a dot, how long and which share of the time it was occupied, and its longest occupation. Hover or tap a stretch for its status, length and time. A tap on the title's summary chip opens all shown sites together, one timeline per site.
+- The typical week colours each weekday and hour by the average share of free points; hover a cell for the average and how often the site was full. The recorder keeps 10 days by default, so each cell rests on one or two days.
+- A restart of Home Assistant or the integration leaves no gap: up to an hour without data is filled with the status from before.
 - Points that change status while you look flash briefly in their new colour (off with reduced motion).
-- Addresses open Google Maps, Apple Maps or Waze, and a "Navigate" button starts route guidance to every site with a free point.
-- Filters by plug type and minimum power, so a car that needs CCS with 50 kW sees only the points that fit it.
-- A tile layout shows one compact tile per site, the size of Home Assistant's own tile card; a tap opens the history.
-- A ChargeSpot badge shows "3 of 10 free" for a site at the top of a dashboard. Pick any charging point of the site; the badge counts all of them. Or let it show the nearest site with a free point, measured from home, a person or the car.
-- Visual editor: tick whole sites, drag them into order, and give sites and single points your own names.
+
+</details>
 
 ## Supported integrations
 
@@ -46,17 +74,60 @@ The counts are the sources' own and grow every month. One site can be in several
 
 ### Finding your charging points
 
-- **chargecloud:** one entry per charging point, by its EVSE ID (e.g. `DE*TNK*E00136*01`). It is printed on the charger and shown in most charging apps. The card groups the points of a site by their address, and shortens a roaming partner's long site name ("Stadtwerke Berlin AG - Berlin - Alexanderplatz 3 (98)") to the site ("Alexanderplatz 3").
-  - **Finding the EVSE IDs of a whole area:** chargecloud's own location search lists every site around a point, with each point's EVSE ID and live status. Put in the latitude, longitude and a radius in metres, e.g. around Alexanderplatz in Berlin:
-    `https://app.chargecloud.de/emobility:ocpi/606a0da0dfdd338ee4134605653d4fd8/app/2.0/locations?latitude=52.5219&longitude=13.4132&radius=300`
-    The answer is JSON: under `data`, one entry per site with its `address`, and under `evses` the `id` of each point (e.g. `DEALLEGO0025691`) and its `status`. Add each ID you want as its own chargecloud entry. Keep the radius small (a few hundred metres in a city): the list gets long fast, and without a radius the search fails. This is the same service the integration talks to, not an official API, so it may change.
-- **EnBW:** one entry per station. Search near a location while adding the integration, or enter the station ID from EnBW's charging map. The card offers only the status sensors of the points, not the station's counts, and takes the address and position from the station. It names a site after its operator (e.g. "Q-Park Germany"), with the address below; tiles and badges add the street, "Q-Park Germany · Alexanderstraße 2", as one operator often runs several sites.
-- **EnBW Charge Stations:** a second integration for the same EnBW data, one entry per station. It needs the API key that EnBW's charging map uses, its README shows how to read it in the browser. Each charging point is a binary sensor; the card reads the operator's status from its attributes, so it tells occupied from out of order, and the position from the station's device tracker. Like EnBW above, it names a site after its operator. Two limits come from the integration: it does not pass on when the operator changed a point's status, so "occupied for" counts from the change Home Assistant saw, and its history keeps only occupied or free, so a point out of order counts from its last change in Home Assistant, and one that works again after a repair shows "just freed". A station that is closed right now shows its points as closed.
-- **Public EV Chargers:** one entry, with every location as a sub-entry. Add a location on the map, by address or operator (e.g. `Tesla`), or by its OCPDB ID. The card takes the address and position from the location's own sensors and names the site after its operator (e.g. "Tesla"). When the source sent no fresh status for a while, the site says "data outdated". Like EnBW it knows when a point's status changed, so "occupied for" is right from the start.
-- **Swiss Charging Stations:** add a **favorite site** (not a radius or a single station): search near a location and pick an entry marked 📍. No account or key needed. The search can take half a minute.
-- **Austrian Charging Stations (beta):** register for a free personal API key at [ladestellen.at](https://admin.ladestellen.at/#/api/registrieren) and enter `homeassistant.local` as the authorized domain, then add a **favorite site** as for Switzerland. Beta: built like the Swiss support but not yet tried with live data, as ladestellen.at gives keys only to people with an Austrian address. If you use it, please tell us in [issue #3](https://github.com/timmaurice/lovelace-chargespot-card/issues/3) whether the card shows your points right.
+Tap an integration for how to add its charging points.
 
-- **ChargePoint (beta):** sign in with your ChargePoint account, then add stations in the integration's options under **Manage Public Chargers**: drop a pin and pick stations from the results. Each port is a binary sensor; the card reads its raw status, so it tells in use from out of order. ChargePoint gives no EVSE ID and no position, so the card numbers the ports by station and port, and shows no distance. Its history keeps only free or not, so a port that works again after a repair shows "just freed". After adding a station, restart Home Assistant (or reload the integration) before you pick its ports in the card: on its next start the integration renames them to `binary_sensor.public_<station>_port_<n>_available`. Beta: tried with test data only, as ChargePoint no longer lets new users in Europe sign up. If you use ChargePoint, please tell us in [issue #2](https://github.com/timmaurice/lovelace-chargespot-card/issues/2) whether the card shows your ports right. The integration's diagnostics help most (**Settings** > **Devices & services** > **ChargePoint** > ⋮ > **Download diagnostics**); it hides your email, phone and account number, but look through it before you attach it.
+<details>
+<summary><b>chargecloud</b></summary>
+
+One entry per charging point, by its EVSE ID (e.g. `DE*TNK*E00136*01`). It is printed on the charger and shown in most charging apps. The card groups the points of a site by their address, and shortens a roaming partner's long site name ("Stadtwerke Berlin AG - Berlin - Alexanderplatz 3 (98)") to the site ("Alexanderplatz 3").
+
+- **Finding the EVSE IDs of a whole area:** chargecloud's own location search lists every site around a point, with each point's EVSE ID and live status. Put in the latitude, longitude and a radius in metres, e.g. around Alexanderplatz in Berlin:
+  `https://app.chargecloud.de/emobility:ocpi/606a0da0dfdd338ee4134605653d4fd8/app/2.0/locations?latitude=52.5219&longitude=13.4132&radius=300`
+  The answer is JSON: under `data`, one entry per site with its `address`, and under `evses` the `id` of each point (e.g. `DEALLEGO0025691`) and its `status`. Add each ID you want as its own chargecloud entry. Keep the radius small (a few hundred metres in a city): the list gets long fast, and without a radius the search fails. This is the same service the integration talks to, not an official API, so it may change.
+
+</details>
+
+<details>
+<summary><b>EnBW</b></summary>
+
+One entry per station. Search near a location while adding the integration, or enter the station ID from EnBW's charging map. The card offers only the status sensors of the points, not the station's counts, and takes the address and position from the station. It names a site after its operator (e.g. "Q-Park Germany"), with the address below; tiles and badges add the street, "Q-Park Germany · Alexanderstraße 2", as one operator often runs several sites.
+
+</details>
+
+<details>
+<summary><b>EnBW Charge Stations</b></summary>
+
+A second integration for the same EnBW data, one entry per station. It needs the API key that EnBW's charging map uses, its README shows how to read it in the browser. Each charging point is a binary sensor; the card reads the operator's status from its attributes, so it tells occupied from out of order, and the position from the station's device tracker. Like EnBW above, it names a site after its operator. Two limits come from the integration: it does not pass on when the operator changed a point's status, so "occupied for" counts from the change Home Assistant saw, and its history keeps only occupied or free, so a point out of order counts from its last change in Home Assistant, and one that works again after a repair shows "just freed". A station that is closed right now shows its points as closed.
+
+</details>
+
+<details>
+<summary><b>Public EV Chargers</b></summary>
+
+One entry, with every location as a sub-entry. Add a location on the map, by address or operator (e.g. `Tesla`), or by its OCPDB ID. The card takes the address and position from the location's own sensors and names the site after its operator (e.g. "Tesla"). When the source sent no fresh status for a while, the site says "data outdated". Like EnBW it knows when a point's status changed, so "occupied for" is right from the start.
+
+</details>
+
+<details>
+<summary><b>Swiss Charging Stations</b></summary>
+
+Add a **favorite site** (not a radius or a single station): search near a location and pick an entry marked 📍. No account or key needed. The search can take half a minute.
+
+</details>
+
+<details>
+<summary><b>Austrian Charging Stations (beta)</b></summary>
+
+Register for a free personal API key at [ladestellen.at](https://admin.ladestellen.at/#/api/registrieren) and enter `homeassistant.local` as the authorized domain, then add a **favorite site** as for Switzerland. Beta: built like the Swiss support but not yet tried with live data, as ladestellen.at gives keys only to people with an Austrian address. If you use it, please tell us in [issue #3](https://github.com/timmaurice/lovelace-chargespot-card/issues/3) whether the card shows your points right.
+
+</details>
+
+<details>
+<summary><b>ChargePoint (beta)</b></summary>
+
+Sign in with your ChargePoint account, then add stations in the integration's options under **Manage Public Chargers**: drop a pin and pick stations from the results. Each port is a binary sensor; the card reads its raw status, so it tells in use from out of order. ChargePoint gives no EVSE ID and no position, so the card numbers the ports by station and port, and shows no distance. Its history keeps only free or not, so a port that works again after a repair shows "just freed". After adding a station, restart Home Assistant (or reload the integration) before you pick its ports in the card: on its next start the integration renames them to `binary_sensor.public_<station>_port_<n>_available`. Beta: tried with test data only, as ChargePoint no longer lets new users in Europe sign up. If you use ChargePoint, please tell us in [issue #2](https://github.com/timmaurice/lovelace-chargespot-card/issues/2) whether the card shows your ports right. The integration's diagnostics help most (**Settings** > **Devices & services** > **ChargePoint** > ⋮ > **Download diagnostics**); it hides your email, phone and account number, but look through it before you attach it.
+
+</details>
 
 For both Swiss and Austrian favorite sites the card reads the EVSE ID, plugs, power and address from the site's sensor and matches each point by the number in its entity ID (`…_connector_<n>_status`), so keep those entity IDs as the integration creates them.
 
@@ -137,28 +208,29 @@ labels:
   sensor.alexanderplatz_2: Right
 ```
 
-| Option               | Type    | Default  | Description                                                                                                                                                                                      |
-| -------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `entities`           | list    | required | The charging point sensors. Sites appear in the order of their first point; the points of a site are sorted by EVSE ID.                                                                          |
-| `title`              | string  |          | Card title.                                                                                                                                                                                      |
-| `title_summary`      | boolean | `false`  | Sum up the free points of all shown sites in a chip at the end of the title row. A tap on it opens the history of all shown sites together, one timeline per site.                               |
-| `collapsed`          | boolean | `false`  | Start every site folded to its header and a summary per plug type.                                                                                                                               |
-| `trend`              | boolean | `true`   | Show the bar chart of free points in the site header.                                                                                                                                            |
-| `trend_hours`        | number  | `24`     | Period of the bar chart and of the history read for the occupied-since times, 1 to 168 hours.                                                                                                    |
-| `just_freed_minutes` | number  | `5`      | For this many minutes a point that was occupied and became free says "just freed": it may still be warm and charge slower, or the next car may already be waiting. `0` turns it off.             |
-| `map_provider`       | string  | `google` | Maps app the address opens: `google`, `apple` or `waze`.                                                                                                                                         |
-| `distance_from`      | string  |          | Entity to measure each site's distance from: a zone (`zone.home`), a person or a device tracker such as your car. Straight-line distance, in miles when Home Assistant uses imperial units.      |
-| `sort_by_distance`   | boolean | `false`  | Nearest site first. Needs `distance_from`; sites without a position go last.                                                                                                                     |
-| `range_entity`       | string  |          | The car's range sensor, e.g. `sensor.my_car_range` (km or mi). Sites farther away than the range in a straight line are greyed out and say "out of range". Needs `distance_from`.                |
-| `only_free`          | boolean | `false`  | Hide sites without a free point.                                                                                                                                                                 |
-| `plugs`              | list    |          | Only points with one of these plugs: `Type 2`, `CCS`, `CHAdeMO`, `Type 1`, `CCS1`, `Tesla`, `Schuko`, `Type J`.                                                                                  |
-| `min_power`          | number  |          | Only points with a connector of at least this power in kW. With `plugs`, it must be the same connector.                                                                                          |
-| `navigate`           | boolean | `true`   | Show the "Navigate" link at sites with a free point. It opens the maps app from `map_provider`.                                                                                                  |
-| `layout`             | string  | `list`   | `tile` shows one compact tile per site instead of the list; a tap opens the history. Tiles ignore `collapsed`, `trend`, `trend_hours`, `navigate` and `map_provider`.                            |
-| `tap_action`         | action  |          | Home Assistant's [action](https://www.home-assistant.io/dashboards/actions/) on a tap on a point or tile, e.g. `navigate` or `url`. Without it a point opens its details and a tile the history. |
-| `hold_action`        | action  |          | Home Assistant's action on holding a point or tile for half a second.                                                                                                                            |
-| `names`              | map     |          | Own site names, keyed by the site's address as the card shows it under the site name.                                                                                                            |
-| `labels`             | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                                                                                |
+| Option               | Type    | Default  | Description                                                                                                                                                                                                                                                                                                                                         |
+| -------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entities`           | list    | required | The charging point sensors. Sites appear in the order of their first point; the points of a site are sorted by EVSE ID.                                                                                                                                                                                                                             |
+| `title`              | string  |          | Card title.                                                                                                                                                                                                                                                                                                                                         |
+| `title_summary`      | boolean | `false`  | Sum up the free points of all shown sites in a chip at the end of the title row. A tap on it opens the history of all shown sites together, one timeline per site.                                                                                                                                                                                  |
+| `collapsed`          | boolean | `false`  | Start every site folded to its header and a summary per plug type.                                                                                                                                                                                                                                                                                  |
+| `trend`              | boolean | `true`   | Show the bar chart of free points in the site header.                                                                                                                                                                                                                                                                                               |
+| `trend_hours`        | number  | `24`     | Period of the bar chart and of the history read for the occupied-since times, 1 to 168 hours.                                                                                                                                                                                                                                                       |
+| `free_soon`          | boolean | `false`  | Estimate when busy points free up: from the history, how long charging at the site usually takes (the median of at least three finished sessions in the history period), shown as "free in about 25 min" at a busy point and, when none is free, in the site's header. Only an estimate: a car may stay much longer.                                |
+| `just_freed_minutes` | number  | `5`      | For this many minutes a point that was occupied and became free says "just freed": it may still be warm and charge slower, or the next car may already be waiting. `0` turns it off.                                                                                                                                                                |
+| `map_provider`       | string  | `google` | Maps app the address opens: `google`, `apple` or `waze`.                                                                                                                                                                                                                                                                                            |
+| `distance_from`      | string  |          | Entity to measure each site's distance from: a zone (`zone.home`), a person or a device tracker such as your car. Straight-line distance, in miles when Home Assistant uses imperial units.                                                                                                                                                         |
+| `sort_by_distance`   | boolean | `false`  | Nearest site first. Needs `distance_from`; sites without a position go last.                                                                                                                                                                                                                                                                        |
+| `range_entity`       | string  |          | The car's range sensor, e.g. `sensor.my_car_range` (km or mi). Sites farther away than the range in a straight line are greyed out and say "out of range". Needs `distance_from`.                                                                                                                                                                   |
+| `only_free`          | boolean | `false`  | Hide sites without a free point.                                                                                                                                                                                                                                                                                                                    |
+| `plugs`              | list    |          | Only points with one of these plugs: `Type 2`, `CCS`, `CHAdeMO`, `Type 1`, `CCS1`, `Tesla`, `Schuko`, `Type J`.                                                                                                                                                                                                                                     |
+| `min_power`          | number  |          | Only points with a connector of at least this power in kW. With `plugs`, it must be the same connector.                                                                                                                                                                                                                                             |
+| `navigate`           | boolean | `true`   | Show the "Navigate" link at sites with a free point. It opens the maps app from `map_provider`.                                                                                                                                                                                                                                                     |
+| `layout`             | string  | `list`   | `tile` shows one compact tile per site instead of the list; a tap opens the history. Tiles ignore `collapsed`, `trend`, `trend_hours`, `navigate` and `map_provider`. `compact` shows one row per site with its name, the bars and the free count, and a tap opens the history; it ignores `collapsed`, `navigate`, `map_provider` and `free_soon`. |
+| `tap_action`         | action  |          | Home Assistant's [action](https://www.home-assistant.io/dashboards/actions/) on a tap on a point or tile, e.g. `navigate` or `url`. Without it a point opens its details and a tile the history.                                                                                                                                                    |
+| `hold_action`        | action  |          | Home Assistant's action on holding a point or tile for half a second.                                                                                                                                                                                                                                                                               |
+| `names`              | map     |          | Own site names, keyed by the site's address as the card shows it under the site name.                                                                                                                                                                                                                                                               |
+| `labels`             | map     |          | Own names for single points, keyed by entity ID. The plug type and power move to the second line.                                                                                                                                                                                                                                                   |
 
 The bar chart and the occupied-since times read the recorder history, which is on by default. Without it the card still works, without the chart, and the times start again after a restart.
 
@@ -230,6 +302,14 @@ npm ci && npx playwright install chromium && npm run test:e2e
 ```
 
 It uses its own Home Assistant (`docker-compose.e2e.yml`, port 8145), so the manual test instance stays as it is. Global setup builds the card, onboards Home Assistant through the API (user `admin` / `password`), registers the bundle as a Lovelace resource and adds a small stand-in chargecloud integration (`test/e2e/ha-fixture`) with five charging points in Berlin, so no network access is needed. CI runs the same thing in `.github/workflows/e2e.yml`.
+
+### Screenshots
+
+```bash
+npm run screenshots
+```
+
+Takes the pictures at the top of this README from a demo Home Assistant of its own (`docker-compose.demo.yml`, port 8146): the stand-in integration shows invented sites in Berlin (`test/demo/points.json`), and `test/demo/history.py` writes a week of made-up charging into its recorder, so bars, dialog and typical week are full. No real charging data ends up in the pictures. Log in to it at http://localhost:8146 with `admin` / `password`; the demo dashboard is `/e2e-demo/0` to `/e2e-demo/3`.
 
 </details>
 

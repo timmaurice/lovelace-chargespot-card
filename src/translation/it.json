@@ -32,8 +32,12 @@
     "whole_site": "Intera stazione",
     "full_total": "piena {total} ({share}) · più lungo {longest}",
     "never_full": "mai piena",
-    "typical_day": "Giornata tipo: quanto spesso era piena",
-    "typical_hour": "{hour}: piena il {share} del tempo"
+    "typical_week": "Settimana tipo: quanti punti sono di solito liberi",
+    "typical_hour": "{hour}: in media {free} su {total} liberi · piena il {full} del tempo",
+    "free_soon": "libero tra circa {duration}",
+    "site_free_soon": "un punto libero tra circa {duration}",
+    "free_soon_title": "Stima: una ricarica qui dura di solito {duration} (su {count} ricariche)",
+    "status_unknown": "stato sconosciuto"
   },
   "editor": {
     "title": "Titolo",
@@ -59,7 +63,8 @@
     "layout": "Layout",
     "layouts": {
       "list": "Elenco",
-      "tile": "Riquadri"
+      "tile": "Riquadri",
+      "compact": "Compatto"
     },
     "plugs": "Solo queste prese",
     "min_power": "Potenza minima",
@@ -75,6 +80,7 @@
       "entity": "Sito",
       "name": "Nome",
       "show_name": "Mostra nome"
-    }
+    },
+    "free_soon": "Stimare quando si liberano i punti occupati"
   }
 }

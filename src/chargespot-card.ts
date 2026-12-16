@@ -1,6 +1,7 @@
 import { LitElement, TemplateResult, html, svg, css, nothing, unsafeCSS } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import {
+  Availability,
   ChargeSpotCardConfig,
   HistoryStates,
   HassEntity,
@@ -21,6 +22,8 @@ import {
   formatDuration,
   freedAt,
   freeCount,
+  freeLabel,
+  typicalOccupation,
   freeShade,
   freeShareSlots,
   freeTimeline,
@@ -45,6 +48,9 @@ import {
   knownSites,
 } from './utils';
 import './history';
+
+/** How long an occupation at a site usually lasts, and how many it rests on. */
+type Typical = NonNullable<ReturnType<typeof typicalOccupation>>;
 import styles from './styles/card.styles.scss';
 
 export interface LovelaceHelpers {
@@ -262,7 +268,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   public getGridOptions(): LovelaceGridOptions {
-    const tile = this._config?.layout === 'tile';
+    // Tiles and compact rows are one line per site.
+    const tile = this._config?.layout === 'tile' || this._config?.layout === 'compact';
     return { columns: 6, min_columns: tile ? 3 : 4, rows: 'auto', min_rows: tile ? 1 : 2 };
   }
 
@@ -315,7 +322,33 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId }, bubbles: true, composed: true }));
   }
 
-  private _renderPoint(entityId: string, stateObj?: HassEntity): TemplateResult {
+  /** When a point took on its status: the operator's time, else the history, else `last_changed`. */
+  private _since(entityId: string, stateObj: HassEntity, status: Availability): { start: number; atLeast: boolean } {
+    // The operator's own change time, where a provider sends one, beats the recorder's shorter memory.
+    const reported = reportedChange(stateObj);
+    // A change newer than the last history fetch is not in it yet; last_changed has it then.
+    const fromHistory = reported === undefined ? changedSince(this._history[entityId], status) : undefined;
+    const start = reported ?? fromHistory?.since ?? Date.parse(stateObj.last_changed);
+    // "At least" only when the history reaches back to the start of the period, not for a point added since.
+    const atLeast = Boolean(fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._periodMs) < 60_000);
+    return { start, atLeast };
+  }
+
+  /** How long an occupation that began at `start` likely goes on, in ms; undefined once it outlasted the typical one. */
+  private _remaining(start: number, typical: Typical): number | undefined {
+    const left = start + typical.median - Date.now();
+    return left > 0 ? left : undefined;
+  }
+
+  /** The estimate's tooltip: what it rests on. */
+  private _soonTitle(typical: Typical): string {
+    return localize(this.hass, 'card.free_soon_title', {
+      duration: formatDuration(typical.median, this.hass.language),
+      count: typical.count,
+    });
+  }
+
+  private _renderPoint(entityId: string, stateObj?: HassEntity, typical?: Typical): TemplateResult {
     if (!stateObj) {
       return html`<div class="warning">${localize(this.hass, 'card.entity_not_found', { entity: entityId })}</div>`;
     }
@@ -325,17 +358,13 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const id = evseId(this.hass, entityId, stateObj);
     let duration = '';
     let exact = '';
+    let soon: number | undefined;
     if (status === 'occupied' || status === 'out_of_order') {
-      // The operator's own change time, where a provider sends one, beats the recorder's shorter memory.
-      const reported = reportedChange(stateObj);
-      // A change newer than the last history fetch is not in it yet; last_changed has it then.
-      const fromHistory = reported === undefined ? changedSince(this._history[entityId], status) : undefined;
-      const start = reported ?? fromHistory?.since ?? Date.parse(stateObj.last_changed);
+      const { start, atLeast } = this._since(entityId, stateObj, status);
       duration = formatDuration(Date.now() - start, this.hass.language, true);
       exact = formatDuration(Date.now() - start, this.hass.language);
-      // "At least" only when the history reaches back to the start of the period, not for a point added since.
-      const atLeast = fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._periodMs) < 60_000;
       if (atLeast) [duration, exact] = [`> ${duration}`, `> ${exact}`];
+      if (status === 'occupied' && typical) soon = this._remaining(start, typical);
     }
     let fresh = false;
     if (status === 'available') {
@@ -366,15 +395,24 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           ${id ? html`<span class="evse-id">${splitEvseId(id)[0]}<strong>${splitEvseId(id)[1]}</strong></span>` : nothing}
         </span>
         <span class="state">
-          ${
-            duration || fresh
-              ? html`<span
-                  class="since ${fresh ? 'fresh' : ''}"
-                  title=${localize(this.hass, 'card.since', { duration: exact })}
-                  >${fresh ? localize(this.hass, 'card.just_freed') : duration}</span
-                >`
-              : nothing
-          }
+          <span class="times">
+            ${
+              duration || fresh
+                ? html`<span
+                    class="since ${fresh ? 'fresh' : ''}"
+                    title=${localize(this.hass, 'card.since', { duration: exact })}
+                    >${fresh ? localize(this.hass, 'card.just_freed') : duration}</span
+                  >`
+                : nothing
+            }
+            ${
+              soon !== undefined
+                ? html`<span class="soon" title=${this._soonTitle(typical!)}
+                    >${localize(this.hass, 'card.free_soon', { duration: formatDuration(soon, this.hass.language, true) })}</span
+                  >`
+                : nothing
+            }
+          </span>
           <span class="status ${status}">${localize(this.hass, `card.status.${status}`)}</span>
         </span>
       </button>
@@ -408,11 +446,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             >${kind.label}${kind.power ? html`<span class="power"> · ${kind.power}</span>` : nothing}</span
           >
           ${
-            counted
-              ? html`<span class="kind-count ${kind.level}"
-                  >${localize(this.hass, 'card.free', { free: kind.free, total: kind.total })}</span
-                >`
-              : nothing
+            counted ? html`<span class="kind-count ${kind.level}">${freeLabel(this.hass, kind.states)}</span>` : nothing
           }
         </div>
       `,
@@ -434,8 +468,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     // Points of a folded site are not drawn, but their status is tracked so unfolding shows no stale change.
     for (const p of station.points) this._justChanged(p.entityId, availability(p.stateObj?.state));
     const freeChanged = this._justChanged(`site:${station.key}`, String(free));
-    const total = station.points.length;
     const open = Boolean(this._config.collapsed) === this._toggled.has(station.key);
+    const typical = this._config.free_soon ? this._typical(station) : undefined;
+    // None free: when the first busy point likely frees up.
+    const soonest = typical && !free ? this._soonest(station, typical) : undefined;
     return html`
       <div class="station ${this._far(distance) ? 'far' : ''}">
         <div class="head">
@@ -450,7 +486,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             title=${localize(this.hass, 'card.show_history')}
             @click=${() => this._openHistory(station)}
           >
-            ${localize(this.hass, 'card.free', { free, total })}
+            ${freeLabel(
+              this.hass,
+              station.points.map((p) => p.stateObj?.state),
+            )}
           </button>
           <div class="address-row">
             ${
@@ -469,6 +508,15 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             ${this._far(distance) ? html`<span class="far-label">${localize(this.hass, 'card.out_of_range')}</span>` : nothing}
             ${station.outdated ? html`<span class="outdated">${localize(this.hass, 'card.outdated')}</span>` : nothing}
             ${
+              soonest !== undefined
+                ? html`<span class="soon" title=${this._soonTitle(typical!)}
+                    >${localize(this.hass, 'card.site_free_soon', {
+                      duration: formatDuration(soonest, this.hass.language, true),
+                    })}</span
+                  >`
+                : nothing
+            }
+            ${
               free && this._config.navigate !== false
                 ? html`<a
                     class="navigate"
@@ -483,7 +531,58 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             }
           </div>
         </div>
-        ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj)) : this._renderKinds(station)}
+        ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj, typical)) : this._renderKinds(station)}
+      </div>
+    `;
+  }
+
+  /** How long an occupation at the site usually lasts, from the history the card holds. */
+  private _typical(station: Station): Typical | undefined {
+    return typicalOccupation(
+      this._history,
+      station.points.map((p) => p.entityId),
+    );
+  }
+
+  /** The shortest likely wait until a busy point of the site is free, in ms. */
+  private _soonest(station: Station, typical: Typical): number | undefined {
+    const left = station.points
+      .filter((p) => p.stateObj && availability(p.stateObj.state) === 'occupied')
+      .map((p) => this._since(p.entityId, p.stateObj!, 'occupied').start)
+      .map((start) => this._remaining(start, typical))
+      .filter((ms): ms is number => ms !== undefined);
+    return left.length ? Math.min(...left) : undefined;
+  }
+
+  /** `layout: compact`: one row per site with its name, the trend and the count; a tap opens the history. */
+  private _renderCompact(station: Station, distance?: number): TemplateResult {
+    if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
+    const free = freeCount(station);
+    const freeChanged = this._justChanged(`site:${station.key}`, String(free));
+    return html`
+      <div class="station compact ${this._far(distance) ? 'far' : ''}">
+        <div class="head">
+          <button
+            class="header"
+            title=${localize(this.hass, 'card.show_history')}
+            @click=${() => this._openHistory(station)}
+          >
+            <span class="name">${siteTitle(station)}</span>
+            ${distance !== undefined ? html`<span class="distance">${this._distance(distance)}</span>` : nothing}
+          </button>
+          ${this._renderTrend(station)}
+          <button
+            class="summary ${stationLevel(station)} ${freeChanged ? 'changed' : ''}"
+            style=${this._shade(station)}
+            title=${localize(this.hass, 'card.show_history')}
+            @click=${() => this._openHistory(station)}
+          >
+            ${freeLabel(
+              this.hass,
+              station.points.map((p) => p.stateObj?.state),
+            )}
+          </button>
+        </div>
       </div>
     `;
   }
@@ -497,7 +596,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const free = freeCount(station);
     const changed = this._justChanged(`site:${station.key}`, String(free));
     const state = [
-      localize(this.hass, 'card.free', { free, total: station.points.length }),
+      freeLabel(
+        this.hass,
+        station.points.map((p) => p.stateObj?.state),
+      ),
       distance !== undefined ? this._distance(distance) : '',
       this._far(distance) ? localize(this.hass, 'card.out_of_range') : '',
       station.outdated ? localize(this.hass, 'card.outdated') : '',
@@ -524,7 +626,6 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   /** The title with one chip for all shown sites together, e.g. "47 of 62 free". */
   private _renderTitle(stations: Station[]): TemplateResult {
     const all = this._allSites(stations);
-    const free = stations.reduce((sum, s) => sum + freeCount(s), 0);
     return html`
       <div class="card-header">
         <span class="title">${this._config.title ?? ''}</span>
@@ -534,7 +635,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           title=${localize(this.hass, 'card.show_history')}
           @click=${() => this._openHistory(all)}
         >
-          ${localize(this.hass, 'card.free', { free, total: all.points.length })}
+          ${freeLabel(
+            this.hass,
+            all.points.map((p) => p.stateObj?.state),
+          )}
         </button>
       </div>
     `;
@@ -551,7 +655,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
     this._range = this._config.range_entity ? rangeKm(this.hass.states[this._config.range_entity]) : undefined;
     const shown = arrangeStations(stations, origin, this._config);
-    const tile = this._config.layout === 'tile';
+    const { layout = 'list' } = this._config;
     const empty = !this._config.entities.length
       ? 'card.no_entities'
       : stations.length
@@ -561,11 +665,15 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     return html`
       <ha-card .header=${title_summary ? undefined : title}>
         ${title_summary ? this._renderTitle(shown.map((s) => s.station)) : nothing}
-        <div class="card-content ${tile ? 'tiles' : ''}">
+        <div class="card-content ${layout === 'tile' ? 'tiles' : layout}">
           ${
             shown.length
               ? shown.map(({ station, distance }) =>
-                  tile ? this._renderTile(station, distance) : this._renderStation(station, distance),
+                  layout === 'tile'
+                    ? this._renderTile(station, distance)
+                    : layout === 'compact'
+                      ? this._renderCompact(station, distance)
+                      : this._renderStation(station, distance),
                 )
               : html`<div class="warning">${localize(this.hass, empty)}</div>`
           }

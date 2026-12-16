@@ -11,5 +11,7 @@ package-lock.json
 test/e2e/.auth.json
 test/e2e/.storage-state.json
 test/e2e/ha-config
+test/demo/.auth.json
+test/demo/ha-config
 playwright-report
 test-results

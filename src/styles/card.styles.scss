@@ -7,6 +7,15 @@
   container-type: inline-size;
 }
 
+// One row per site: tighter, and the name needs no room for a chevron.
+.card-content.compact {
+  gap: 8px;
+
+  .header {
+    gap: 6px;
+  }
+}
+
 .head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -157,7 +166,8 @@
 }
 
 // A flex row drops a leading space in the content, so the gap is a margin.
-.address + .distance::before {
+.address + .distance::before,
+.address-row > * + .soon::before {
   content: '·';
   margin: 0 0.35em;
 }
@@ -267,6 +277,26 @@
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+}
+
+// How long a point has been busy, and below it when it likely frees up.
+.times {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.3;
+}
+
+// An estimate, so in italics: when a busy point likely frees up.
+.soon {
+  flex-shrink: 0;
+  color: var(--secondary-text-color);
+  font-size: 0.8em;
+  font-style: italic;
+}
+
+.address-row .soon {
+  font-size: 0.9em;
 }
 
 .since {

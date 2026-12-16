@@ -1,0 +1,19 @@
+# Home Assistant for the README screenshots (npm run screenshots). Its own container, port and config, with the
+# stand-in chargecloud integration showing invented demo sites in Berlin (test/demo/points.json) and a generated
+# week of history (test/demo/history.py), so no real charging data ends up in the pictures.
+name: chargespot-card-demo
+
+services:
+  homeassistant:
+    container_name: ha-chargespot-card-demo
+    image: homeassistant/home-assistant:2026.12.0
+    volumes:
+      - ./test/demo/ha-config:/config
+      - ./test/e2e/ha-fixture/custom_components/chargecloud:/config/custom_components/chargecloud:ro
+      - ./test/demo/points.json:/config/chargecloud_points.json:ro
+      - ./dist:/config/www/chargespot-card:ro
+    environment:
+      - TZ=Europe/Berlin
+    restart: unless-stopped
+    ports:
+      - '8146:8123'

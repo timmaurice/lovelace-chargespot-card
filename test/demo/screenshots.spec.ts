@@ -1,0 +1,105 @@
+import { test, expect, type Page } from '@playwright/test';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { useDashboard } from '../e2e/helpers/homeassistant';
+
+// Invented demo sites in Berlin (points.json): a fast-charging park, a car park and a busy road with all points taken.
+const site = (key: string, count: number) => Array.from({ length: count }, (_, i) => `sensor.demo_${key}_${i + 1}`);
+const ENTITIES = [...site('alex', 6), ...site('tempelhof', 4), ...site('potsdam', 8)];
+const OUT = (name: string) => resolve(dirname(fileURLToPath(import.meta.url)), '../..', name);
+
+const VIEW = { list: 0, tile: 1, compact: 2, badge: 3 };
+let urlPath: string;
+
+test.beforeAll(async () => {
+  urlPath = await useDashboard('demo', {
+    views: [
+      {
+        cards: [
+          {
+            type: 'custom:chargespot-card',
+            title: 'Berlin',
+            title_summary: true,
+            collapsed: true,
+            free_soon: true,
+            entities: ENTITIES,
+          },
+        ],
+      },
+      { cards: [{ type: 'custom:chargespot-card', layout: 'tile', entities: ENTITIES }] },
+      {
+        cards: [
+          {
+            type: 'custom:chargespot-card',
+            layout: 'compact',
+            title: 'Berlin',
+            title_summary: true,
+            entities: ENTITIES,
+          },
+        ],
+      },
+      {
+        badges: [
+          { type: 'custom:chargespot-badge', entity: 'sensor.demo_alex_1' },
+          { type: 'custom:chargespot-badge', entity: 'sensor.demo_tempelhof_1' },
+        ],
+        cards: [],
+      },
+    ],
+  });
+});
+
+test.use({ viewport: { width: 480, height: 1400 } });
+
+async function open(page: Page, view: number) {
+  await page.goto(`/${urlPath}/${view}`);
+  await expect(page.locator('chargespot-card, chargespot-badge').first()).toBeVisible({ timeout: 60_000 });
+  // Home Assistant fades a view in; a picture taken during it comes out pale.
+  await page.waitForTimeout(1_000);
+}
+
+/** The bars wait for the history; the picture should not. */
+async function withBars(page: Page) {
+  await expect(page.locator('chargespot-card svg.trend rect').first()).toBeVisible({ timeout: 30_000 });
+}
+
+test('list, history and typical week', async ({ page }) => {
+  await open(page, VIEW.list);
+  await withBars(page);
+  // The fast-charging park unfolded, the others folded to their plugs.
+  await page.locator('chargespot-card .station .header').first().click();
+  await expect(page.locator('chargespot-card .point')).toHaveCount(6);
+  await page.mouse.move(0, 0);
+  // The chevron turns in 0.2 s.
+  await page.waitForTimeout(500);
+  await page.locator('chargespot-card').screenshot({ path: OUT('image.png') });
+
+  await page.locator('chargespot-card .station .summary').first().click();
+  const dialog = page.locator('chargespot-history dialog');
+  await expect(dialog.locator('.lane')).toHaveCount(7);
+  await page.mouse.move(0, 0);
+  await dialog.screenshot({ path: OUT('image-history.png') });
+  await dialog.getByRole('button', { name: '7 days' }).click();
+  await expect(dialog.locator('.typical rect').first()).toBeVisible();
+  await dialog.screenshot({ path: OUT('image-week.png') });
+});
+
+test('tiles', async ({ page }) => {
+  await open(page, VIEW.tile);
+  await page.locator('chargespot-card').screenshot({ path: OUT('image-tile.png') });
+});
+
+test('compact list', async ({ page }) => {
+  await open(page, VIEW.compact);
+  await withBars(page);
+  await page.locator('chargespot-card').screenshot({ path: OUT('image-compact.png') });
+});
+
+test('badges', async ({ page }) => {
+  await open(page, VIEW.badge);
+  await expect(page.locator('chargespot-badge')).toHaveCount(2);
+  await page
+    .locator('hui-view-badges, .badges')
+    .first()
+    .screenshot({ path: OUT('image-badge.png') });
+});

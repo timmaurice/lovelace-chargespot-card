@@ -9,7 +9,7 @@ import type { ChargeSpotBadgeConfig } from './chargespot-badge';
 const EDITOR_ELEMENT_NAME = 'chargespot-card-editor';
 
 const MAP_PROVIDERS = ['google', 'apple', 'waze'] as const;
-const LAYOUTS = ['list', 'tile'] as const;
+const LAYOUTS = ['list', 'tile', 'compact'] as const;
 
 /** "Name (2 charging points)", as the site lists show a site. */
 function siteLabel(hass: HomeAssistant, site: Station): string {
@@ -64,28 +64,44 @@ const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
   { name: 'layout', required: true, selector: select(hass, 'layouts', LAYOUTS) },
   ...(config.layout === 'tile'
     ? []
-    : [
-        group('display', 'mdi:view-list', [
-          { name: 'collapsed', selector: { boolean: {} } },
-          { name: 'trend', selector: { boolean: {} } },
-          ...(config.trend === false
-            ? []
-            : [
-                {
-                  name: 'trend_hours',
-                  selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
-                },
-              ]),
-          {
-            name: 'just_freed_minutes',
-            selector: { number: { min: 0, max: 60, step: 1, mode: 'box', unit_of_measurement: 'min' } },
-          },
-          { name: 'navigate', selector: { boolean: {} } },
-          { name: 'tap_action', selector: { ui_action: {} } },
-          { name: 'hold_action', selector: { ui_action: {} } },
-          { name: 'map_provider', required: true, selector: select(hass, 'map_providers', MAP_PROVIDERS) },
+    : config.layout === 'compact'
+      ? // Compact rows have only the bars of all display options.
+        [
+          group('display', 'mdi:view-list', [
+            { name: 'trend', selector: { boolean: {} } },
+            ...(config.trend === false
+              ? []
+              : [
+                  {
+                    name: 'trend_hours',
+                    selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
+                  },
+                ]),
+          ]),
+        ]
+      : [
+          group('display', 'mdi:view-list', [
+            { name: 'collapsed', selector: { boolean: {} } },
+            { name: 'trend', selector: { boolean: {} } },
+            ...(config.trend === false
+              ? []
+              : [
+                  {
+                    name: 'trend_hours',
+                    selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
+                  },
+                ]),
+            {
+              name: 'just_freed_minutes',
+              selector: { number: { min: 0, max: 60, step: 1, mode: 'box', unit_of_measurement: 'min' } },
+            },
+            { name: 'free_soon', selector: { boolean: {} } },
+            { name: 'navigate', selector: { boolean: {} } },
+            { name: 'tap_action', selector: { ui_action: {} } },
+            { name: 'hold_action', selector: { ui_action: {} } },
+            { name: 'map_provider', required: true, selector: select(hass, 'map_providers', MAP_PROVIDERS) },
+          ]),
         ]),
-      ]),
   group('distance', 'mdi:map-marker-distance', [
     { name: 'distance_from', selector: { entity: { domain: ['zone', 'person', 'device_tracker'] } } },
     // Sorting by distance needs a place to measure from.
@@ -124,6 +140,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (!config.title) delete config.title;
     if (!config.title_summary) delete config.title_summary;
     if (!config.collapsed) delete config.collapsed;
+    if (!config.free_soon) delete config.free_soon;
     if (config.trend !== false) delete config.trend;
     if (config.navigate !== false) delete config.navigate;
     if (!config.trend_hours || config.trend_hours === 24) delete config.trend_hours;

@@ -17,8 +17,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 export const E2E_DIR = resolve(here, '..');
 const REPO_ROOT = resolve(E2E_DIR, '../..');
-const COMPOSE_FILE = 'docker-compose.e2e.yml';
-const TOKEN_FILE = resolve(E2E_DIR, '.auth.json');
+// The demo instance for the README screenshots reuses these helpers with its own compose file and tokens.
+export const COMPOSE_FILE = process.env.HA_COMPOSE ?? 'docker-compose.e2e.yml';
+const TOKEN_FILE = resolve(E2E_DIR, process.env.HA_TOKEN_FILE ?? '.auth.json');
 
 /** Read from the compose file so the suite cannot drift from the environment. */
 function portFromCompose(): string {

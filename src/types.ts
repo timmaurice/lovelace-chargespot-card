@@ -89,8 +89,10 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   min_power?: number;
   /** Show the "Navigate" link at sites with a free point (default true). */
   navigate?: boolean;
-  /** `tile`: one compact tile per site, which opens the history dialog. */
-  layout?: 'list' | 'tile';
+  /** `tile`: one compact tile per site, which opens the history dialog; `compact`: one row per site. */
+  layout?: 'list' | 'tile' | 'compact';
+  /** Estimate from the history when busy points free up (list layout), clearly marked as an estimate. */
+  free_soon?: boolean;
   /** Home Assistant's action on a tap on a point or tile (default: the point's details, a tile's history). */
   tap_action?: Record<string, unknown>;
   /** Home Assistant's action on holding a point or tile (default: none). */

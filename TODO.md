@@ -4,9 +4,6 @@ As of: 2026-12-15
 
 ## Ideas for the card
 
-- [ ] "Mostly free at …": typical occupancy per weekday and hour from the history (the recorder keeps 10 days by default, enum sensors have no long-term statistics). Fits as a heatmap in the history dialog.
-- [ ] "Likely free soon": estimate a point's typical charging time from the history, clearly labelled as an estimate.
-- [ ] Compact list variant: one row per site with name, "3 of 8 free" and a mini trend.
 - [ ] Map view: sites as dots, coloured by occupancy.
 - [ ] Nearby mode: the card builds its sites from the car's position instead of `entities`, e.g. `nearby_from: device_tracker.…` and `nearby_radius: 2000`.
   - Source first: chargecloud's location search (`https://app.chargecloud.de/emobility:ocpi/<operator>/app/2.0/locations?latitude=…&longitude=…&radius=…`, maingau tenant `606a0da0dfdd338ee4134605653d4fd8`). Live status, no key, allows browser requests (CORS `*`); covers maingau's roaming network only.
@@ -33,6 +30,13 @@ As of: 2026-12-15
 - [ ] More providers: add a file in `src/vendors/` and list it in `src/vendors/index.ts`; code several share goes to `src/vendors/shared/`. Charge-Station-Map brings its own card, not worth it.
 
 ## Done
+
+- A site, kind, tile, badge or title where no point tells a status says "status unknown" instead of "0 of N free".
+
+- History dialog, 7-day view: a typical week (weekday × hour heatmap of the average share of free points, the current hour framed; the tooltip adds how often it was full) replaces the typical day.
+- README: new screenshots from a demo instance (`npm run screenshots`, invented Berlin sites with a generated week of history); features grouped, the per-integration help and the colour/history details folded.
+- `free_soon`: a busy point says when it likely frees up, from the median of the site's finished occupations (at least three); the site header says it when none is free.
+- `layout: compact`: one row per site with name, bars and free count.
 
 - A tap on a site's free count opens its history too, so it works with `trend: false`.
 - chargecloud: roaming site names "operator - city - site (provider number)" shortened to the site, also when cut off ("… (98"). README explains how to find the EVSE IDs of an area with chargecloud's location search.
