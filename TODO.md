@@ -27,6 +27,10 @@ As of: 2026-12-15
 ## Done
 
 - A tap on a site's free count opens its history too, so it works with `trend: false`.
+- History bridges restart gaps (up to an hour without data between two known states) in the dialog and the bar chart.
+- History dialog: hovering or tapping a stretch shows its status, length and time ("now" for one still going on) in the dialog's own tooltip; the browser's SVG titles showed late or not at all.
+- History dialog: each point's occupied time also as a share of the time with data.
+- History dialog: a timeline for the whole site, fading green → yellow → red by the share of points taken (half-hour averages, two hours over 7 days) (full = no point free), a status dot per point, axis ticks every 6 hours or at midnight, and in the 7-day view a typical day (per hour, how often the site was full).
 - Closed stations show as closed (EnBW Charge Stations' "Open now"); "data outdated" when Public EV Chargers says so; badge for the nearest free site (`nearest_free_from`); sites beyond the car's range greyed out (`range_entity`); `tap_action` and `hold_action`.
 - EnBW Charge Stations (mKenfenheuer) supported: a replay of real API answers matched ha-enbw on 22 of 22 points, and two live entries are right. Its limits (no operator change time, history of on/off only) are in the README.
 - Logo (`icon.png`) for the App Store page; GitHub description and topics name all providers.

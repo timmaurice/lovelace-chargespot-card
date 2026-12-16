@@ -28,6 +28,11 @@ import {
   supportedSensors,
   knownSites,
   queryHistory,
+  bridgeRestarts,
+  freeShareSlots,
+  siteSegments,
+  hourlyShare,
+  axisTicks,
   operatorName,
   pointState,
   rangeKm,
@@ -182,6 +187,7 @@ describe('statusSegments and occupiedStats', () => {
       { s: 'unavailable', lu: at(3) },
       { s: 'CHARGING', lu: at(3.5) },
       { s: 'AVAILABLE', lu: at(5) },
+      { s: 'AVAILABLE', lu: at(6) },
       { s: 'OUTOFORDER', lu: at(8) },
     ];
     const segments = statusSegments(entries, hour, 10 * hour);
@@ -193,7 +199,99 @@ describe('statusSegments and occupiedStats', () => {
       [5, 8, 'available'],
       [8, 10, 'out_of_order'],
     ]);
-    expect(occupiedStats(segments)).toEqual({ total: 2.5 * hour, longest: 2.5 * hour });
+    // The share counts only time with data: 2.5 of 8.5 hours.
+    expect(occupiedStats(segments)).toEqual({ total: 2.5 * hour, longest: 2.5 * hour, share: 2.5 / 8.5 });
+  });
+});
+
+describe('siteSegments, hourlyShare and axisTicks', () => {
+  it('is free while one point is, full while all are taken', () => {
+    const at = (h: number) => (h * hour) / 1000;
+    const history = {
+      a: [
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'CHARGING', lu: at(2) },
+      ],
+      b: [
+        { s: 'CHARGING', lu: at(1) },
+        { s: 'AVAILABLE', lu: at(3) },
+      ],
+    };
+    const segments = siteSegments(history, ['a', 'b'], 0, 4 * hour);
+    expect(segments.map((s) => [s.from / hour, s.to / hour, s.status, s.free, s.total])).toEqual([
+      [0, 1, 'available', 1, 1],
+      [1, 2, 'available', 1, 2],
+      [2, 3, 'occupied', 0, 2],
+      [3, 4, 'available', 1, 2],
+    ]);
+  });
+
+  it('folds spans into hours of the day and puts ticks on full hours', () => {
+    const t = (h: number, m = 0) => new Date(2026, 0, 1, h, m).getTime();
+    // Full from 10:30 to 11:00, free until 12:00, no data after.
+    const share = hourlyShare(
+      [
+        { from: t(10), to: t(10, 30), status: 'available' },
+        { from: t(10, 30), to: t(11), status: 'occupied' },
+        { from: t(11), to: t(12), status: 'available' },
+        { from: t(12), to: t(13), status: 'no_data' },
+      ],
+      'occupied',
+    );
+    expect(share[10]).toBe(0.5);
+    expect(share[11]).toBe(0);
+    expect(share[12]).toBeUndefined();
+    expect(axisTicks(t(10, 30), t(10, 30) + 24 * hour, 6).map((x) => new Date(x).getHours())).toEqual([12, 18, 0, 6]);
+  });
+});
+
+describe('freeShareSlots', () => {
+  it('averages the share of free points per slot, weighted by time, and skips time without data', () => {
+    const segments = [
+      { from: 0, to: 2 * hour, status: 'available' as const, free: 2, total: 2 },
+      { from: 2 * hour, to: 3 * hour, status: 'available' as const, free: 1, total: 2 },
+      { from: 3 * hour, to: 4 * hour, status: 'no_data' as const, free: 0, total: 0 },
+    ];
+    expect(freeShareSlots(segments, 0, 4 * hour, 2)).toEqual([1, 0.5]);
+    expect(freeShareSlots(segments, 0, 4 * hour, 4)).toEqual([1, 1, 0.5, undefined]);
+  });
+});
+
+describe('bridgeRestarts', () => {
+  it('drops no-data spells up to an hour between known states, keeps longer and open ones', () => {
+    const at = (min: number) => min * 60;
+    const states = (entries: { s: string; lu: number }[]) => bridgeRestarts(entries).map((e) => e.s);
+    // Restart: three rows of unavailable, then unknown for 47 minutes.
+    expect(
+      states([
+        { s: 'CHARGING', lu: at(0) },
+        { s: 'unavailable', lu: at(10) },
+        { s: 'unavailable', lu: at(10) },
+        { s: 'unknown', lu: at(12) },
+        { s: 'AVAILABLE', lu: at(59) },
+      ]),
+    ).toEqual(['CHARGING', 'AVAILABLE']);
+    // Two hours without data is an outage, not a restart.
+    expect(
+      states([
+        { s: 'CHARGING', lu: at(0) },
+        { s: 'unavailable', lu: at(10) },
+        { s: 'AVAILABLE', lu: at(130) },
+      ]),
+    ).toEqual(['CHARGING', 'unavailable', 'AVAILABLE']);
+    // No state before it, or still without data now: nothing to bridge.
+    expect(
+      states([
+        { s: 'unknown', lu: at(0) },
+        { s: 'AVAILABLE', lu: at(5) },
+      ]),
+    ).toEqual(['unknown', 'AVAILABLE']);
+    expect(
+      states([
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'unavailable', lu: at(5) },
+      ]),
+    ).toEqual(['AVAILABLE', 'unavailable']);
   });
 });
 
@@ -1175,14 +1273,53 @@ describe('ChargeSpotCard', () => {
     const dialog = history.shadowRoot!.querySelector('dialog')!;
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
+    // The whole site first (one point stayed free: never full), then each point with its current status as a dot.
     const lanes = [...dialog.querySelectorAll('.lane')];
-    expect(lanes.map((l) => l.querySelector('.lane-name')?.textContent)).toEqual(['Type 2 · 01', 'CCS · CHAdeMO · 02']);
-    expect(lanes[0].querySelector('.lane-stats')?.textContent?.trim()).toBe('nicht belegt');
-    expect(lanes[1].querySelector('.lane-stats')?.textContent?.trim()).toBe('6 Std. belegt · längste 6 Std.');
-    expect([...lanes[1].querySelectorAll('rect')].map((r) => r.getAttribute('class'))).toEqual([
+    expect(lanes.map((l) => l.querySelector('.lane-name')?.textContent?.trim())).toEqual([
+      'Ganzer Standort',
+      'Type 2 · 01',
+      'CCS · CHAdeMO · 02',
+    ]);
+    expect(lanes[0].querySelector('.lane-stats')?.textContent?.trim()).toBe('nie voll belegt');
+    // A fade of half-hour averages, green while both were free, the occupied colour once one was taken.
+    const stops = [...lanes[0].querySelectorAll('stop')].map((stop) => stop.getAttribute('style'));
+    expect(stops).toHaveLength(48);
+    expect(stops[0]).toBe('stop-color: color-mix(in srgb, var(--cs-occupied) 0%, var(--cs-available))');
+    expect(stops[47]).toBe('stop-color: color-mix(in srgb, var(--cs-occupied) 100%, var(--cs-available))');
+    expect(lanes[0].querySelector('rect.hit:last-child')?.getAttribute('data-tip')).toMatch(/im Schnitt 1 von 2 frei$/);
+    expect(lanes.map((l) => l.querySelector('.dot')?.getAttribute('class'))).toEqual([
+      undefined,
+      'dot available',
+      'dot occupied',
+    ]);
+    expect(lanes[1].querySelector('.lane-stats')?.textContent?.trim()).toBe('nicht belegt');
+    expect(lanes[2].querySelector('.lane-stats')?.textContent?.trim()).toMatch(
+      /^6 Std\. belegt \(25\s%\) · längste 6 Std\.$/,
+    );
+    expect([...lanes[2].querySelectorAll('rect')].map((r) => r.getAttribute('class'))).toEqual([
       'available',
       'occupied',
     ]);
+    // Hover: status and length first, then the time; a span still going on ends "now".
+    const last = lanes[2].querySelector('rect:last-child')!;
+    expect(last.getAttribute('data-tip')).toMatch(/^Belegt · 6 Std\.\n\d\d:\d\d–jetzt$/);
+    // Our own tooltip shows it at once, and goes when the pointer leaves the dialog.
+    const tip = dialog.querySelector<HTMLElement>('.tip')!;
+    expect(tip.hidden).toBe(true);
+    last.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 50, clientY: 50 }));
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toBe(last.getAttribute('data-tip'));
+    dialog.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(tip.hidden).toBe(true);
+    // Ticks every 6 hours, "now" at the end; the typical day only in the 7-day view.
+    expect(dialog.querySelectorAll('.axis .tick').length).toBeGreaterThanOrEqual(3);
+    expect(dialog.querySelector('.axis .now')?.textContent).toBe('jetzt');
+    expect(dialog.querySelector('.typical')).toBeNull();
+    dialog.querySelectorAll<HTMLButtonElement>('.period')[1].click();
+    await new Promise((resolve) => setTimeout(resolve));
+    await history.updateComplete;
+    expect(dialog.querySelectorAll('.typical rect')).toHaveLength(24);
+    expect(dialog.querySelector('.typical rect')?.getAttribute('data-tip')).toMatch(/: 0\s?% der Zeit voll belegt$/);
     dialog.querySelector<HTMLButtonElement>('.close')!.click();
     await card.updateComplete;
     expect(root.querySelector('chargespot-history')).toBeNull();

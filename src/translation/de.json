@@ -26,8 +26,13 @@
     "period_week": "7 Tage",
     "close": "Schließen",
     "now": "jetzt",
-    "occupied_total": "{total} belegt · längste {longest}",
-    "never_occupied": "nicht belegt"
+    "occupied_total": "{total} belegt ({share}) · längste {longest}",
+    "never_occupied": "nicht belegt",
+    "whole_site": "Ganzer Standort",
+    "full_total": "{total} voll belegt ({share}) · längste {longest}",
+    "never_full": "nie voll belegt",
+    "typical_day": "Typischer Tag: so oft voll belegt",
+    "typical_hour": "{hour}: {share} der Zeit voll belegt"
   },
   "editor": {
     "title": "Titel",

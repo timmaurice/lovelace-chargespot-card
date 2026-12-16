@@ -26,8 +26,13 @@
     "period_week": "7 dagen",
     "close": "Sluiten",
     "now": "nu",
-    "occupied_total": "{total} bezet · langste {longest}",
-    "never_occupied": "niet bezet"
+    "occupied_total": "{total} bezet ({share}) · langste {longest}",
+    "never_occupied": "niet bezet",
+    "whole_site": "Hele locatie",
+    "full_total": "{total} vol ({share}) · langste {longest}",
+    "never_full": "nooit vol",
+    "typical_day": "Typische dag: hoe vaak vol",
+    "typical_hour": "{hour}: {share} van de tijd vol"
   },
   "editor": {
     "title": "Titel",

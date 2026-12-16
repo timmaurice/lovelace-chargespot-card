@@ -26,8 +26,13 @@
     "period_week": "7 días",
     "close": "Cerrar",
     "now": "ahora",
-    "occupied_total": "ocupado {total} · el más largo {longest}",
-    "never_occupied": "sin ocupar"
+    "occupied_total": "ocupado {total} ({share}) · el más largo {longest}",
+    "never_occupied": "sin ocupar",
+    "whole_site": "Toda la estación",
+    "full_total": "llena {total} ({share}) · la más larga {longest}",
+    "never_full": "nunca llena",
+    "typical_day": "Día típico: con qué frecuencia estuvo llena",
+    "typical_hour": "{hour}: llena el {share} del tiempo"
   },
   "editor": {
     "title": "Título",

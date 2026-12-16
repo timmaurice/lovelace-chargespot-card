@@ -66,12 +66,14 @@ test('opens the history of a site, switches the period and closes', async ({ pag
   const dialog = page.locator('chargespot-history dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.dialog-title')).toHaveText('E2E Alexanderplatz');
-  await expect(dialog.locator('.lane-name')).toHaveText(['Type 2 · 1', 'Type 2 · 2', 'Type 2 · 3']);
+  // The whole site first, then its points.
+  await expect(dialog.locator('.lane-name')).toHaveText(['Whole site', 'Type 2 · 1', 'Type 2 · 2', 'Type 2 · 3']);
   // The recorder has the fixture states since start-up, so every lane has a coloured span.
-  await expect(dialog.locator('.lane').nth(1).locator('rect.occupied')).not.toHaveCount(0);
+  await expect(dialog.locator('.lane').nth(2).locator('rect.occupied')).not.toHaveCount(0);
 
   await dialog.getByRole('button', { name: '7 days' }).click();
   await expect(dialog.locator('.period.active')).toHaveText('7 days');
+  await expect(dialog.locator('.typical rect')).not.toHaveCount(0);
 
   await page.keyboard.press('Escape');
   await expect(page.locator('chargespot-history')).toHaveCount(0);
@@ -99,7 +101,7 @@ test('shows the free count of a site as a badge, and a tap opens its history', a
   await badge.click();
   const dialog = page.locator('chargespot-history dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('.lane')).toHaveCount(3);
+  await expect(dialog.locator('.lane')).toHaveCount(4);
   await dialog.locator('.close').click();
   await expect(page.locator('chargespot-history')).toHaveCount(0);
   expect(consoleErrors.filter((text) => /chargespot/i.test(text))).toEqual([]);

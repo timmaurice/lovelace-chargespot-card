@@ -79,11 +79,55 @@ dialog button {
   background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
 }
 
+// The whole site comes first, set apart from its points.
+.lane.whole {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--divider-color, rgba(127, 127, 127, 0.2));
+}
+
+.lane.whole .lane-name {
+  font-weight: 500;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+// Tick labels sit centred under their time; "now" closes the axis on the right.
 .axis {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: 1.4em;
   color: var(--secondary-text-color);
   font-size: 0.8em;
+}
+
+.tick {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.now {
+  position: absolute;
+  right: 0;
+}
+
+.typical {
+  margin-top: 14px;
+}
+
+.hours {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
 }
 
 dialog button:focus-visible {
@@ -91,7 +135,37 @@ dialog button:focus-visible {
 }
 
 @each $status in available, occupied, out_of_order, closed, unknown, no_data {
-  .timeline rect.#{$status} {
+  .timeline rect.#{$status},
+  .hours rect.#{$status} {
     fill: var(--cs-#{$status});
   }
+
+  .dot.#{$status} {
+    background: var(--cs-#{$status});
+  }
+}
+
+// The whole site's fade carries its colour; the slots on top only catch the pointer.
+.timeline rect.hit {
+  fill: transparent;
+}
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  // Its own width, not the room left of the pointer: near the right edge it would wrap word by word.
+  width: max-content;
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--primary-text-color);
+  color: var(--card-background-color, #fff);
+  font-size: 0.8em;
+  white-space: pre-line;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+.tip[hidden] {
+  display: none;
 }

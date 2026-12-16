@@ -452,37 +452,121 @@ export function freeTimeline(
   return steps;
 }
 
-/** A point's history as status spans from `start` to `end`; time before its first entry has no span. */
-export function statusSegments(
-  entries: { s: string; lu: number }[] = [],
-  start: number,
-  end: number,
-): { from: number; to: number; status: Availability }[] {
-  return entries
-    .map((e, i) => ({
-      from: Math.max(e.lu * 1000, start),
-      to: Math.min(entries[i + 1] ? entries[i + 1].lu * 1000 : end, end),
-      status: availability(e.s),
-    }))
-    .filter((s) => s.to > s.from);
+/** A stretch of a timeline; a whole site's also says how many of its points with data were free. */
+export type Segment = { from: number; to: number; status: Availability; free?: number; total?: number };
+type Mark = Omit<Segment, 'from' | 'to'> & { t: number };
+
+/** Marks (oldest first) as spans from `start` to `end`; equal neighbours make one span, so it shows no seam. */
+function toSpans(marks: Mark[], start: number, end: number): Segment[] {
+  const segments: Segment[] = [];
+  marks.forEach(({ t, ...mark }, i) => {
+    const span = { ...mark, from: Math.max(t, start), to: Math.min(marks[i + 1]?.t ?? end, end) };
+    if (span.to <= span.from) return;
+    const last = segments[segments.length - 1];
+    if (last?.status === span.status && last.free === span.free && last.total === span.total) last.to = span.to;
+    else segments.push(span);
+  });
+  return segments;
 }
 
-/** Total and longest time occupied; a no-data gap (a restart) does not end an occupation. */
-export function occupiedStats(segments: { from: number; to: number; status: Availability }[]): {
+/** A point's history as status spans from `start` to `end`; time before its first entry has no span. */
+export function statusSegments(entries: { s: string; lu: number }[] = [], start: number, end: number): Segment[] {
+  return toSpans(
+    entries.map((e) => ({ t: e.lu * 1000, status: availability(e.s) })),
+    start,
+    end,
+  );
+}
+
+/**
+ * The whole site over time: its status as `groupLevel` gives it (free while one point is, occupied while all are
+ * taken) and how many of its points with data were free.
+ */
+export function siteSegments(history: HistoryStates, entityIds: string[], start: number, end: number): Segment[] {
+  const events = entityIds
+    .flatMap((id) => (history[id] ?? []).map((e) => ({ id, t: e.lu * 1000, s: e.s })))
+    .sort((a, b) => a.t - b.t);
+  const current = new Map<string, string>();
+  const marks: Mark[] = [];
+  events.forEach((e, i) => {
+    current.set(e.id, e.s);
+    if (events[i + 1]?.t === e.t) return;
+    const states = [...current.values()];
+    const known = states.map(availability).filter((a) => a !== 'no_data');
+    const free = known.filter((a) => a === 'available').length;
+    marks.push({ t: e.t, status: known.length ? groupLevel(states) : 'no_data', free, total: known.length });
+  });
+  return toSpans(marks, start, end);
+}
+
+/** Per slot from `start` to `end`, the time-weighted share of a site's points that were free; undefined without data. */
+export function freeShareSlots(segments: Segment[], start: number, end: number, slots: number): (number | undefined)[] {
+  const width = (end - start) / slots;
+  return Array.from({ length: slots }, (_, i) => {
+    const from = start + i * width;
+    const to = from + width;
+    let covered = 0;
+    let sum = 0;
+    for (const s of segments) {
+      const overlap = Math.min(s.to, to) - Math.max(s.from, from);
+      if (!s.total || overlap <= 0) continue;
+      covered += overlap;
+      sum += (s.free! / s.total) * overlap;
+    }
+    return covered ? sum / covered : undefined;
+  });
+}
+
+/** Per hour of the day (local time), the share of the time with data that had `status`; undefined without data. */
+export function hourlyShare(segments: Segment[], status: Availability): (number | undefined)[] {
+  const known = Array<number>(24).fill(0);
+  const hit = Array<number>(24).fill(0);
+  for (const s of segments) {
+    if (s.status === 'no_data') continue;
+    for (let t = s.from; t < s.to;) {
+      const d = new Date(t);
+      const hour = d.getHours();
+      d.setMinutes(60, 0, 0); // the next full hour
+      const next = Math.min(d.getTime(), s.to);
+      known[hour] += next - t;
+      if (s.status === status) hit[hour] += next - t;
+      t = next;
+    }
+  }
+  return known.map((k, h) => (k ? hit[h] / k : undefined));
+}
+
+/** Full hours (local time) after `start` and up to `end` whose hour is a multiple of `step`: the axis ticks. */
+export function axisTicks(start: number, end: number, step: number): number[] {
+  const ticks: number[] = [];
+  const d = new Date(start);
+  d.setMinutes(60, 0, 0);
+  for (; d.getTime() <= end; d.setTime(d.getTime() + 3_600_000)) if (d.getHours() % step === 0) ticks.push(d.getTime());
+  return ticks;
+}
+
+/**
+ * Total and longest time occupied, and the share of the time with data it was occupied; a no-data gap (a restart)
+ * does not end an occupation.
+ */
+export function occupiedStats(segments: Segment[]): {
   total: number;
   longest: number;
+  share: number;
 } {
   let total = 0;
   let longest = 0;
   let run = 0;
+  let known = 0;
   for (const s of segments) {
+    if (s.status !== 'no_data') known += s.to - s.from;
     if (s.status === 'occupied') {
       total += s.to - s.from;
       run += s.to - s.from;
       longest = Math.max(longest, run);
     } else if (s.status !== 'no_data') run = 0;
   }
-  return { total, longest };
+  return { total, longest, share: known ? total / known : 0 };
 }
 
 /**
@@ -512,7 +596,25 @@ export function slotAverages(
   });
 }
 
-/** Home Assistant's history API, without attributes: only the states are needed. */
+/** A no-data spell up to this long is a restart (Home Assistant's or the integration's), not an outage. */
+const RESTART_GAP_MS = 3_600_000;
+
+/**
+ * Drops no-data spells of up to an hour that sit between two known states, so a restart leaves no gap: the state
+ * before it runs on until the next one. A longer spell, or one still going on, stays.
+ */
+export function bridgeRestarts(entries: { s: string; lu: number }[]): { s: string; lu: number }[] {
+  return entries.filter((e, i) => {
+    if (i === 0 || availability(e.s) !== 'no_data') return true;
+    let first = i;
+    while (first > 0 && availability(entries[first - 1].s) === 'no_data') first--;
+    let next = i + 1;
+    while (next < entries.length && availability(entries[next].s) === 'no_data') next++;
+    return first === 0 || next === entries.length || (entries[next].lu - entries[first].lu) * 1000 > RESTART_GAP_MS;
+  });
+}
+
+/** Home Assistant's history API, without attributes: only the states are needed. Restart gaps are bridged. */
 export async function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
   const history = await hass.callWS<HistoryStates>({
     type: 'history/history_during_period',
@@ -524,6 +626,7 @@ export async function queryHistory(hass: HomeAssistant, entityIds: string[], per
   for (const [entityId, entries] of Object.entries(history)) {
     const vendor = vendorOf(hass, entityId);
     if (vendor?.onOff) for (const entry of entries) entry.s = fromOnOff(vendor, entry.s);
+    history[entityId] = bridgeRestarts(entries);
   }
   return history;
 }
