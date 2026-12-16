@@ -17,6 +17,7 @@
     "since": "da {duration}",
     "trend": "Punti liberi in media nelle ultime {hours} h",
     "trend_slot": "{from}–{to}: in media {free} di {total} liberi",
+    "show_history": "Mostra cronologia",
     "none_free": "Al momento nessun sito ha un punto di ricarica libero.",
     "none_free_short": "nessuno libero",
     "navigate": "Naviga",

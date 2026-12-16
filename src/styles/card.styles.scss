@@ -289,6 +289,17 @@
   grid-area: summary;
 }
 
+// The site's count opens its history too, so it works with the trend switched off.
+button.summary {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.summary:focus-visible {
+  outline: 2px solid var(--primary-color);
+}
+
 // Like ha-card's own header, which cannot hold the chip, with the sites' sum at the end.
 .card-header {
   display: flex;

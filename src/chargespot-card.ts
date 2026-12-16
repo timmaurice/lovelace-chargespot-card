@@ -422,9 +422,13 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             <span class="name">${station.name}</span>
           </button>
           ${this._renderTrend(station)}
-          <span class="summary ${stationLevel(station)} ${freeChanged ? 'changed' : ''}">
+          <button
+            class="summary ${stationLevel(station)} ${freeChanged ? 'changed' : ''}"
+            title=${localize(this.hass, 'card.show_history')}
+            @click=${() => this._openHistory(station)}
+          >
             ${localize(this.hass, 'card.free', { free, total })}
-          </span>
+          </button>
           <div class="address-row">
             ${
               // A site named by its address (EnBW without an operator) needs no second address line.

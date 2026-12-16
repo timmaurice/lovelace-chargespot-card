@@ -19,7 +19,7 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 - Shows each point's plug type, power in kW, AC or DC, and its EVSE ID with the point's number on site in bold.
 - Shows for how long a point has been occupied or out of order. The time comes from the recorder history, so it survives a restart of Home Assistant.
 - Says "No data" when the integration has no answer, instead of guessing a status.
-- A tap on the bars opens the history of every point: a coloured timeline over 24 hours or 7 days, with how long each point was occupied and its longest occupation.
+- A tap on the bars, or on the site's free count (which also works with the bars switched off), opens the history of every point: a coloured timeline over 24 hours or 7 days, with how long each point was occupied and its longest occupation.
 - Small bar chart per site with the average free points over the last 24 hours, or any period up to 7 days. Bars turn yellow when a third or less was free and red when none was; hover a bar for its time and value.
 - Sites fold and unfold with a tap; folded sites show one line per plug type and power.
 - Shows how far each site is from your home zone, a person or your car, puts the nearest first and can hide sites without a free point, so the nearest free charging point is on top.

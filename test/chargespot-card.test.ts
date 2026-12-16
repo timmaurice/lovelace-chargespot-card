@@ -1203,6 +1203,19 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelector('.header')?.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it("opens the history from the site's count too, with the trend switched off", async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.b'], trend: false });
+    const card = root.host as ChargeSpotCard;
+    expect(root.querySelector('.trend-button')).toBeNull();
+    const count = root.querySelector<HTMLButtonElement>('.station .summary')!;
+    expect(count.title).toBe('Verlauf anzeigen');
+    count.click();
+    await card.updateComplete;
+    const history = root.querySelector('chargespot-history') as LitElement;
+    await history.updateComplete;
+    expect(history.shadowRoot!.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
+  });
+
   it('hides sites without a free point, and says so when none is left', async () => {
     const root = await render({ entities: ['sensor.a', 'sensor.c', 'sensor.missing'], only_free: true });
     const text = root.textContent!.replace(/\s+/g, ' ');

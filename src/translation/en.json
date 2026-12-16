@@ -17,6 +17,7 @@
     "since": "for {duration}",
     "trend": "Average free points over the last {hours} h",
     "trend_slot": "{from}–{to}: {free} of {total} free on average",
+    "show_history": "Show history",
     "none_free": "No site has a free charging point right now.",
     "none_free_short": "none free",
     "navigate": "Navigate",
