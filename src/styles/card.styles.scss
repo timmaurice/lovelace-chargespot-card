@@ -66,12 +66,6 @@
   height: 20px;
 }
 
-@each $status in available, occupied, out_of_order, closed, unknown, no_data {
-  .trend rect.#{$status} {
-    fill: var(--cs-#{$status});
-  }
-}
-
 .evse-id strong {
   color: var(--primary-text-color);
   font-weight: 500;
@@ -340,10 +334,14 @@ button.summary:focus-visible {
   .kind-count.#{$status} {
     color: var(--cs-#{$status});
   }
-  .status.#{$status},
-  .summary.#{$status} {
+  .status.#{$status} {
     color: var(--cs-#{$status});
     background: color-mix(in srgb, var(--cs-#{$status}) 15%, transparent);
+  }
+  // --cs-shade: the tile colour by the share of free points, set on the count while some work.
+  .summary.#{$status} {
+    color: var(--cs-shade, var(--cs-#{$status}));
+    background: color-mix(in srgb, var(--cs-shade, var(--cs-#{$status})) 15%, transparent);
   }
 }
 
@@ -412,10 +410,11 @@ button.summary:focus-visible {
   line-height: 16px;
 }
 
+// --cs-shade: the site's colour by its share of free points, set on the tile while some work.
 @each $status in available, occupied, out_of_order, closed, unknown {
   .tile.#{$status} .tile-icon {
-    color: var(--cs-#{$status});
-    background: color-mix(in srgb, var(--cs-#{$status}) 20%, transparent);
+    color: var(--cs-shade, var(--cs-#{$status}));
+    background: color-mix(in srgb, var(--cs-shade, var(--cs-#{$status})) 20%, transparent);
   }
 }
 

@@ -135,8 +135,7 @@ dialog button:focus-visible {
 }
 
 @each $status in available, occupied, out_of_order, closed, unknown, no_data {
-  .timeline rect.#{$status},
-  .hours rect.#{$status} {
+  .timeline rect.#{$status} {
     fill: var(--cs-#{$status});
   }
 

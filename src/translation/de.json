@@ -18,6 +18,7 @@
     "trend": "Freie Ladepunkte im Schnitt, letzte {hours} Std.",
     "trend_slot": "{from}–{to}: im Schnitt {free} von {total} frei",
     "show_history": "Verlauf anzeigen",
+    "all_sites": "Alle Standorte",
     "none_free": "Gerade hat kein Standort einen freien Ladepunkt.",
     "none_free_short": "keiner frei",
     "navigate": "Navigieren",

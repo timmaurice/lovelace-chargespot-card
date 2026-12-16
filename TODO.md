@@ -27,6 +27,9 @@ As of: 2026-12-15
 ## Done
 
 - A tap on a site's free count opens its history too, so it works with `trend: false`.
+- chargecloud: roaming site names "operator - city - site (provider number)" shortened to the site, also when cut off ("… (98"). README explains how to find the EVSE IDs of an area with chargecloud's location search.
+- The title's summary chip opens the history of all shown sites: "All sites" on top, then one faded timeline per site. Free counts, the title chip and the typical day's hour bars take the tile colours too.
+- One colour scale for a site's share of free points (green → yellow → red, mixed in OKLCH): header bars, tile and badge icons, the dialog's site timeline. Points with an unknown status or no data do not count; a site with none told stays grey (Fastned via EnBW showed a red line before).
 - History bridges restart gaps (up to an hour without data between two known states) in the dialog and the bar chart.
 - History dialog: hovering or tapping a stretch shows its status, length and time ("now" for one still going on) in the dialog's own tooltip; the browser's SVG titles showed late or not at all.
 - History dialog: each point's occupied time also as a share of the time with data.

@@ -8,6 +8,7 @@ import {
   describePoint,
   evseId,
   formatDuration,
+  freeShade,
   freeShareSlots,
   hourlyShare,
   occupiedStats,
@@ -21,14 +22,6 @@ import {
 } from './utils';
 import historyStyles from './styles/history.styles.scss';
 
-/** The whole site's colour by its share of free points: green when all are free, yellow at half, red when none is. */
-function shade(free: number): string {
-  const taken = 1 - free;
-  return taken <= 0.5
-    ? `color-mix(in srgb, var(--cs-occupied) ${taken * 200}%, var(--cs-available))`
-    : `color-mix(in srgb, var(--cs-out_of_order) ${(taken - 0.5) * 200}%, var(--cs-occupied))`;
-}
-
 /** Slots of the whole site's faded timeline: half an hour over a day, two hours over a week. */
 const FADE_SLOTS = { 24: 48, 168: 84 } as Record<number, number>;
 
@@ -40,6 +33,8 @@ export class ChargeSpotHistory extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
   @property({ attribute: false }) public station!: Station;
   @property({ attribute: false }) public labels: Record<string, string> = {};
+  /** The card's sites when its summary opened the dialog: `station` then holds all their points. */
+  @property({ attribute: false }) public sites?: Station[];
   @state() private _hours = 24;
   @state() private _history: HistoryStates = {};
   private _fetches = 0;
@@ -89,11 +84,17 @@ export class ChargeSpotHistory extends LitElement {
       end,
     );
     const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
-    // One timeline with its stats; for the whole site "occupied" means no point was free.
-    const lane = (name: string, segments: Segment[], whole: boolean, now?: Availability) => {
+    // One timeline with its stats. A site's (`fade`: its point count and gradient id) is a fade, and "occupied"
+    // there means no point was free; `top` sets the whole site apart from the lanes below.
+    const lane = (
+      name: string,
+      segments: Segment[],
+      { fade, now, top }: { fade?: { total: number; id: string }; now?: Availability; top?: boolean } = {},
+    ) => {
       const { total, longest, share } = occupiedStats(segments);
+      const whole = !!fade;
       return html`
-        <div class="lane ${whole ? 'whole' : ''}">
+        <div class="lane ${top ? 'whole' : ''}">
           <span class="lane-name">
             ${now ? html`<span class="dot ${now}" title=${localize(this.hass, `card.status.${now}`)}></span>` : nothing}
             ${name}
@@ -112,7 +113,7 @@ export class ChargeSpotHistory extends LitElement {
           <svg class="timeline" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label=${name}>
             ${
               whole
-                ? this._fade(segments, start, end, time)
+                ? this._fade(segments, start, end, time, fade!.total, fade!.id)
                 : segments.map(
                     (s) =>
                       svg`<rect class=${s.status} x=${((s.from - start) / period) * 1000} y="0"
@@ -146,17 +147,39 @@ export class ChargeSpotHistory extends LitElement {
             <ha-icon .icon=${'mdi:close'}></ha-icon>
           </button>
         </div>
-        ${station.points.length > 1 ? lane(localize(this.hass, 'card.whole_site'), site, true) : nothing}
-        ${station.points.map(({ entityId, stateObj }) => {
-          const id = evseId(this.hass, entityId, stateObj);
-          const name = this.labels[entityId] ?? (stateObj ? describePoint(stateObj, lang).label : entityId);
-          return lane(
-            [name, id && splitEvseId(id)[1]].filter(Boolean).join(' · '),
-            statusSegments(this._history[entityId], start, end),
-            false,
-            availability(stateObj?.state),
-          );
-        })}
+        ${
+          station.points.length > 1
+            ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, {
+                fade: { total: station.points.length, id: 'fade-all' },
+                top: true,
+              })
+            : nothing
+        }
+        ${
+          this.sites?.length
+            ? // Several sites (the card's summary): one faded lane per site instead of every point.
+              this.sites.map((s, i) =>
+                lane(
+                  siteTitle(s),
+                  siteSegments(
+                    this._history,
+                    s.points.map((p) => p.entityId),
+                    start,
+                    end,
+                  ),
+                  { fade: { total: s.points.length, id: `fade-${i}` } },
+                ),
+              )
+            : station.points.map(({ entityId, stateObj }) => {
+                const id = evseId(this.hass, entityId, stateObj);
+                const name = this.labels[entityId] ?? (stateObj ? describePoint(stateObj, lang).label : entityId);
+                return lane(
+                  [name, id && splitEvseId(id)[1]].filter(Boolean).join(' · '),
+                  statusSegments(this._history[entityId], start, end),
+                  { now: availability(stateObj?.state) },
+                );
+              })
+        }
         <div class="axis">
           ${axisTicks(start, end, week ? 24 : 6)
             // Leave room for "now" at the end and keep the first label inside the dialog.
@@ -176,22 +199,21 @@ export class ChargeSpotHistory extends LitElement {
    * The whole site as a fade between half-hour (two-hour over a week) averages instead of every change, with a
    * hover area per slot.
    */
-  private _fade(segments: Segment[], start: number, end: number, time: Intl.DateTimeFormat) {
+  private _fade(segments: Segment[], start: number, end: number, time: Intl.DateTimeFormat, total: number, id: string) {
     const slots = FADE_SLOTS[this._hours];
     const width = (end - start) / slots;
-    const total = this.station.points.length;
     const number = new Intl.NumberFormat(this.hass.language, { maximumFractionDigits: 1 });
     const shares = freeShareSlots(segments, start, end, slots);
     return svg`
       <defs>
-        <linearGradient id="site-fade">
+        <linearGradient id=${id}>
           ${shares.map(
             (free, i) =>
-              svg`<stop offset=${(i + 0.5) / slots} style="stop-color: ${free === undefined ? 'transparent' : shade(free)}"></stop>`,
+              svg`<stop offset=${(i + 0.5) / slots} style="stop-color: ${free === undefined ? 'transparent' : freeShade(free)}"></stop>`,
           )}
         </linearGradient>
       </defs>
-      <rect class="fade" x="0" y="0" width="1000" height="10" fill="url(#site-fade)"></rect>
+      <rect class="fade" x="0" y="0" width="1000" height="10" fill="url(#${id})"></rect>
       ${shares.map((free, i) =>
         free === undefined
           ? nothing
@@ -241,7 +263,7 @@ export class ChargeSpotHistory extends LitElement {
           ${hourlyShare(site, 'occupied').map((share, h) =>
             share === undefined
               ? nothing
-              : svg`<rect class="occupied" x=${h * 10 + 1} y=${40 - Math.max(share, 0.02) * 40} width="8"
+              : svg`<rect style="fill: ${freeShade(1 - share)}" x=${h * 10 + 1} y=${40 - Math.max(share, 0.02) * 40} width="8"
                   height=${Math.max(share, 0.02) * 40}
                   data-tip=${localize(this.hass, 'card.typical_hour', { hour: at(h), share: percent.format(share) })}></rect>`,
           )}

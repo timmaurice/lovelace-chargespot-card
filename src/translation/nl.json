@@ -18,6 +18,7 @@
     "trend": "Gemiddeld aantal vrije punten in de afgelopen {hours} u",
     "trend_slot": "{from}–{to}: gemiddeld {free} van {total} vrij",
     "show_history": "Geschiedenis tonen",
+    "all_sites": "Alle locaties",
     "none_free": "Op dit moment heeft geen enkele locatie een vrij laadpunt.",
     "none_free_short": "geen vrij",
     "navigate": "Navigeren",

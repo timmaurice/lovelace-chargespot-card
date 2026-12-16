@@ -21,6 +21,8 @@ import {
   formatDuration,
   freedAt,
   freeCount,
+  freeShade,
+  freeShareSlots,
   freeTimeline,
   groupStations,
   mapUrl,
@@ -32,6 +34,8 @@ import {
   queryHistory,
   reportedChange,
   slotAverages,
+  siteSegments,
+  siteShade,
   siteTitle,
   splitEvseId,
   Station,
@@ -39,7 +43,6 @@ import {
   summarizeKinds,
   isPointSensor,
   knownSites,
-  groupLevel,
 } from './utils';
 import './history';
 import styles from './styles/card.styles.scss';
@@ -50,6 +53,8 @@ export interface LovelaceHelpers {
 
 type LovelaceCardConstructor = new () => LovelaceCard;
 
+/** The dialog key of all shown sites together, opened from the title's summary. */
+const ALL_SITES = '*';
 const ELEMENT_NAME = 'chargespot-card';
 const EDITOR_ELEMENT_NAME = `${ELEMENT_NAME}-editor`;
 
@@ -147,12 +152,30 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     this._dialog = station.key;
   }
 
-  private _renderDialog(stations: Station[]): TemplateResult | typeof nothing {
-    const station = stations.find((s) => s.key === this._dialog);
+  /** The shown sites as one, for the title's summary: its chip and its history. */
+  private _allSites(stations: Station[]): Station {
+    return {
+      key: ALL_SITES,
+      name: this._config.title || localize(this.hass, 'card.all_sites'),
+      address: '',
+      points: stations.flatMap((s) => s.points),
+    };
+  }
+
+  /** The tile colour for a count or icon, by the share of free points; nothing for out of order and the like. */
+  private _shade(station: Station): string | typeof nothing {
+    const shade = siteShade(station);
+    return shade ? `--cs-shade: ${shade}` : nothing;
+  }
+
+  private _renderDialog(stations: Station[], shown: Station[]): TemplateResult | typeof nothing {
+    const all = this._dialog === ALL_SITES;
+    const station = all ? this._allSites(shown) : stations.find((s) => s.key === this._dialog);
     return station
       ? html`<chargespot-history
           .hass=${this.hass}
           .station=${station}
+          .sites=${all ? shown : undefined}
           .labels=${this._config.labels ?? {}}
           @closed=${() => (this._dialog = undefined)}
         ></chargespot-history>`
@@ -179,17 +202,16 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     const slot = period / TREND_SLOTS;
     const label = localize(this.hass, 'card.trend', { hours: Math.round(period / 3_600_000) });
-    const broken = slotAverages(freeTimeline(this._history, ids, start, end, 'out_of_order'), start, end, TREND_SLOTS);
+    // Coloured by the share free among points with a told status, as in the dialog; grey when none told one.
+    const shares = freeShareSlots(siteSegments(this._history, ids, start, end), start, end, TREND_SLOTS);
     return html`
       <button class="trend-button" title=${label} @click=${() => this._openHistory(station)}>
         <svg class="trend" viewBox="0 0 ${TREND_SLOTS} 20" preserveAspectRatio="none" role="img" aria-label=${label}>
           ${slotAverages(steps, start, end, TREND_SLOTS).map((avg, i) => {
             if (avg === undefined) return nothing;
-            // Green above a third free, orange below and when all are busy, red like the count when none works.
-            const level =
-              avg === 0 && broken[i] === total ? 'out_of_order' : avg / total <= 1 / 3 ? 'occupied' : 'available';
             const height = 2 + (avg / total) * 18;
-            return svg`<rect class=${level} x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
+            const fill = shares[i] === undefined ? 'var(--cs-unknown)' : freeShade(shares[i]!);
+            return svg`<rect style="fill: ${fill}" x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
             <title>${localize(this.hass, 'card.trend_slot', {
               from: time.format(start + i * slot),
               to: time.format(start + (i + 1) * slot),
@@ -424,6 +446,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           ${this._renderTrend(station)}
           <button
             class="summary ${stationLevel(station)} ${freeChanged ? 'changed' : ''}"
+            style=${this._shade(station)}
             title=${localize(this.hass, 'card.show_history')}
             @click=${() => this._openHistory(station)}
           >
@@ -482,6 +505,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     return html`
       <button
         class="tile ${stationLevel(station)} ${changed ? 'changed' : ''} ${this._far(distance) ? 'far' : ''}"
+        style=${this._shade(station)}
         @click=${() => this._tap(station.points[0].entityId, () => this._openHistory(station))}
         @pointerdown=${() => this._press(station.points[0].entityId)}
         @pointerup=${this._release}
@@ -499,13 +523,19 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   /** The title with one chip for all shown sites together, e.g. "47 of 62 free". */
   private _renderTitle(stations: Station[]): TemplateResult {
-    const points = stations.flatMap((s) => s.points);
+    const all = this._allSites(stations);
     const free = stations.reduce((sum, s) => sum + freeCount(s), 0);
-    const level = groupLevel(points.map((p) => p.stateObj?.state));
     return html`
       <div class="card-header">
         <span class="title">${this._config.title ?? ''}</span>
-        <span class="summary ${level}">${localize(this.hass, 'card.free', { free, total: points.length })}</span>
+        <button
+          class="summary ${stationLevel(all)}"
+          style=${this._shade(all)}
+          title=${localize(this.hass, 'card.show_history')}
+          @click=${() => this._openHistory(all)}
+        >
+          ${localize(this.hass, 'card.free', { free, total: all.points.length })}
+        </button>
       </div>
     `;
   }
@@ -540,7 +570,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
               : html`<div class="warning">${localize(this.hass, empty)}</div>`
           }
         </div>
-        ${this._renderDialog(stations)}
+        ${this._renderDialog(
+          stations,
+          shown.map((s) => s.station),
+        )}
       </ha-card>
     `;
   }

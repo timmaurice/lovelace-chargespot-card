@@ -18,6 +18,7 @@
     "trend": "Points libres en moyenne sur les dernières {hours} h",
     "trend_slot": "{from}–{to} : {free} sur {total} libres en moyenne",
     "show_history": "Afficher l'historique",
+    "all_sites": "Toutes les stations",
     "none_free": "Aucun site n'a de point de recharge libre en ce moment.",
     "none_free_short": "aucun libre",
     "navigate": "Itinéraire",

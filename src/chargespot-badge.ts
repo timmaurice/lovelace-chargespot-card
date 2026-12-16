@@ -9,6 +9,7 @@ import {
   groupStations,
   knownSites,
   positionOf,
+  siteShade,
   siteTitle,
   Station,
   stationLevel,
@@ -87,6 +88,7 @@ export class ChargeSpotBadge extends LitElement {
     }
     const free = freeCount(site);
     const total = site.points.length;
+    const shade = siteShade(site);
     const away =
       distance === undefined
         ? ''
@@ -94,6 +96,7 @@ export class ChargeSpotBadge extends LitElement {
     return html`
       <div
         class="badge ${stationLevel(site)}"
+        style=${shade ? `--cs-shade: ${shade}` : nothing}
         role="button"
         tabindex="0"
         @click=${this._openHistory}

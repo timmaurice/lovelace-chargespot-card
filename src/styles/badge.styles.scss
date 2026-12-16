@@ -22,9 +22,10 @@
   outline: 2px solid var(--primary-color);
 }
 
+// --cs-shade: the site's colour by its share of free points, set on the badge while some work.
 @each $status in available, occupied, out_of_order, closed, unknown {
   .#{$status} ha-icon {
-    color: var(--cs-#{$status});
+    color: var(--cs-shade, var(--cs-#{$status}));
   }
 }
 

@@ -217,6 +217,12 @@ describe('siteSegments, hourlyShare and axisTicks', () => {
         { s: 'AVAILABLE', lu: at(3) },
       ],
     };
+    // A point with an unknown status does not count: the share is among the others.
+    const silent = { c: [{ s: 'UNKNOWN', lu: at(0) }] };
+    expect(siteSegments({ ...history, ...silent }, ['a', 'b', 'c'], 0, 4 * hour)).toEqual(
+      siteSegments(history, ['a', 'b'], 0, 4 * hour),
+    );
+    expect(siteSegments(silent, ['c'], 0, hour)).toEqual([{ from: 0, to: hour, status: 'unknown', free: 0, total: 0 }]);
     const segments = siteSegments(history, ['a', 'b'], 0, 4 * hour);
     expect(segments.map((s) => [s.from / hour, s.to / hour, s.status, s.free, s.total])).toEqual([
       [0, 1, 'available', 1, 1],
@@ -338,6 +344,15 @@ describe('site names and map links', () => {
     expect(cleanSiteName('Breda |Backer en Ruebweg 2')).toBe('Breda · Backer en Ruebweg 2');
     expect(cleanSiteName('Alexanderstr. 4, 10178 Berlin, DE')).toBe('Alexanderstr. 4, 10178 Berlin');
     expect(cleanSiteName('[X]')).toBe('[X]');
+    // Roaming partners: operator, city, site and a provider number; a long name comes cut off.
+    expect(cleanSiteName('Stadtwerke Berlin AG - Berlin - Alexanderplatz 3 ggü. (98)')).toBe('Alexanderplatz 3 ggü.');
+    expect(cleanSiteName('Spirii - Amsterdam - Circle K Amsterdam inz Kadoelen (116)')).toBe(
+      'Circle K Amsterdam inz Kadoelen',
+    );
+    expect(
+      cleanSiteName('Stadtwerke Berlin AG - Berlin - Ladebordstein Karl-Marx-Allee 1 / Ecke Alexanderstr (98'),
+    ).toBe('Ladebordstein Karl-Marx-Allee 1 / Ecke Alexanderstr');
+    expect(cleanSiteName('GVG - Fürstenbergstr.')).toBe('GVG - Fürstenbergstr.');
   });
 
   it('takes an own name by the site address only, else the device name set in Home Assistant', () => {
@@ -704,7 +719,27 @@ describe('title_summary', () => {
     const chip = root.querySelector('.card-header .summary');
     expect(chip?.textContent?.trim()).toBe('1 von 3 frei');
     expect(chip?.classList.contains('available')).toBe(true);
+    // Coloured like the tiles: a third free is between yellow and red.
+    expect(chip?.getAttribute('style')).toMatch(/^--cs-shade: color-mix\(in oklch, var\(--cs-out_of_order\) 33\.3/);
     expect((root.querySelector('ha-card') as HTMLElement & { header?: string }).header).toBeUndefined();
+  });
+
+  it('opens the history of all sites from the summary, one lane per site', async () => {
+    const root = await render({ title: 'Berlin', title_summary: true, entities: ['sensor.a', 'sensor.b', 'sensor.c'] });
+    const card = root.host as ChargeSpotCard;
+    root.querySelector<HTMLButtonElement>('.card-header .summary')!.click();
+    await card.updateComplete;
+    const history = root.querySelector('chargespot-history') as LitElement;
+    await history.updateComplete;
+    const dialog = history.shadowRoot!;
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Berlin');
+    expect([...dialog.querySelectorAll('.lane-name')].map((n) => n.textContent?.trim())).toEqual([
+      'Alle Standorte',
+      'Alexanderplatz Berlin',
+      'Bahnhof',
+    ]);
+    // Each site is a fade of its own.
+    expect([...dialog.querySelectorAll('linearGradient')].map((g) => g.id)).toEqual(['fade-all', 'fade-0', 'fade-1']);
   });
 
   it('leaves the title to ha-card without it', async () => {
@@ -1069,24 +1104,27 @@ describe('ChargeSpotCard', () => {
   afterEach(() => vi.useRealTimers());
 
   const bars = (root: ShadowRoot) =>
-    [...root.querySelectorAll('svg.trend rect')].map((r) => [r.getAttribute('class'), r.getAttribute('height')]);
+    [...root.querySelectorAll('svg.trend rect')].map((r) => [r.getAttribute('style'), r.getAttribute('height')]);
+  const shade = (mix: string) => `fill: color-mix(in oklch, ${mix})`;
+  const green = shade('var(--cs-occupied) 0%, var(--cs-available)');
+  const yellow = shade('var(--cs-occupied) 100%, var(--cs-available)');
+  const red = shade('var(--cs-out_of_order) 100%, var(--cs-occupied)');
 
   it('draws 24 bars of the average free count from the recorder history', async () => {
     pinClock();
     const root = await render({ entities: ['sensor.a', 'sensor.b'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (root.host as ChargeSpotCard).updateComplete;
-    // Both free until 6 h ago, then one: full bars, then half bars, all green (more than a third free).
-    expect(bars(root)).toEqual([...Array(18).fill(['available', '20']), ...Array(6).fill(['available', '11'])]);
+    // Both free until 6 h ago, then one: full green bars, then half bars in yellow, like the dialog's site timeline.
+    expect(bars(root)).toEqual([...Array(18).fill([green, '20']), ...Array(6).fill([yellow, '11'])]);
     expect(root.querySelector('svg.trend rect:last-child title')?.textContent).toMatch(/im Schnitt 1 von 2 frei$/);
 
-    // A single point that is busy is "none free" but works: orange, like the count; red is for out of order.
+    // None free: red, busy or out of order alike.
     const single = await render({ entities: ['sensor.b'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (single.host as ChargeSpotCard).updateComplete;
-    expect(bars(single).slice(-6)).toEqual(Array(6).fill(['occupied', '2']));
+    expect(bars(single).slice(-6)).toEqual(Array(6).fill([red, '2']));
 
-    // Out of order the whole slot: red.
     Object.assign(history, {
       'sensor.c': [
         { s: 'AVAILABLE', lu: (now - 24 * hour) / 1000 },
@@ -1096,7 +1134,14 @@ describe('ChargeSpotCard', () => {
     const broken = await render({ entities: ['sensor.c'] });
     await new Promise((resolve) => setTimeout(resolve));
     await (broken.host as ChargeSpotCard).updateComplete;
-    expect(bars(broken).slice(-6)).toEqual(Array(6).fill(['out_of_order', '2']));
+    expect(bars(broken).slice(-6)).toEqual(Array(6).fill([red, '2']));
+
+    // The provider tells nothing (Fastned via EnBW: all unknown): grey, not red.
+    (history as Record<string, { s: string; lu: number }[]>)['sensor.c'][1].s = 'UNKNOWN';
+    const silent = await render({ entities: ['sensor.c'] });
+    await new Promise((resolve) => setTimeout(resolve));
+    await (silent.host as ChargeSpotCard).updateComplete;
+    expect(bars(silent).slice(-6)).toEqual(Array(6).fill(['fill: var(--cs-unknown)', '2']));
     delete (history as Record<string, unknown>)['sensor.c'];
   });
 
@@ -1263,6 +1308,11 @@ describe('ChargeSpotCard', () => {
     ]);
     // Its only point is out of order: red, not the orange of a busy site.
     expect(tiles[1].classList.contains('out_of_order')).toBe(true);
+    // A working site's icon takes its share of free points as colour (half free: yellow); out of order keeps red.
+    expect(tiles[0].getAttribute('style')).toBe(
+      '--cs-shade: color-mix(in oklch, var(--cs-occupied) 100%, var(--cs-available))',
+    );
+    expect(tiles[1].getAttribute('style')).toBeNull();
     tiles[0].click();
     const card = root.host as ChargeSpotCard;
     await card.updateComplete;
@@ -1284,8 +1334,8 @@ describe('ChargeSpotCard', () => {
     // A fade of half-hour averages, green while both were free, the occupied colour once one was taken.
     const stops = [...lanes[0].querySelectorAll('stop')].map((stop) => stop.getAttribute('style'));
     expect(stops).toHaveLength(48);
-    expect(stops[0]).toBe('stop-color: color-mix(in srgb, var(--cs-occupied) 0%, var(--cs-available))');
-    expect(stops[47]).toBe('stop-color: color-mix(in srgb, var(--cs-occupied) 100%, var(--cs-available))');
+    expect(stops[0]).toBe('stop-color: color-mix(in oklch, var(--cs-occupied) 0%, var(--cs-available))');
+    expect(stops[47]).toBe('stop-color: color-mix(in oklch, var(--cs-occupied) 100%, var(--cs-available))');
     expect(lanes[0].querySelector('rect.hit:last-child')?.getAttribute('data-tip')).toMatch(/im Schnitt 1 von 2 frei$/);
     expect(lanes.map((l) => l.querySelector('.dot')?.getAttribute('class'))).toEqual([
       undefined,
@@ -1320,6 +1370,10 @@ describe('ChargeSpotCard', () => {
     await history.updateComplete;
     expect(dialog.querySelectorAll('.typical rect')).toHaveLength(24);
     expect(dialog.querySelector('.typical rect')?.getAttribute('data-tip')).toMatch(/: 0\s?% der Zeit voll belegt$/);
+    // Never full: green, on the same scale as the site timeline.
+    expect(dialog.querySelector('.typical rect')?.getAttribute('style')).toBe(
+      'fill: color-mix(in oklch, var(--cs-occupied) 0%, var(--cs-available))',
+    );
     dialog.querySelector<HTMLButtonElement>('.close')!.click();
     await card.updateComplete;
     expect(root.querySelector('chargespot-history')).toBeNull();
@@ -1539,6 +1593,8 @@ describe('ChargeSpotBadge', () => {
     const root = await badge({});
     expect(text(root)).toBe('Alexanderplatz Berlin 1 von 2 frei');
     expect(root.querySelector('.badge')!.classList.contains('available')).toBe(true);
+    // Half free: the icon turns yellow, like the card's bars.
+    expect(root.querySelector('.badge')!.getAttribute('style')).toContain('var(--cs-occupied) 100%');
   });
 
   it('takes an own name, can hide it, and warns about a missing entity', async () => {

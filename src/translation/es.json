@@ -18,6 +18,7 @@
     "trend": "Puntos libres de media en las últimas {hours} h",
     "trend_slot": "{from}–{to}: {free} de {total} libres de media",
     "show_history": "Mostrar historial",
+    "all_sites": "Todas las estaciones",
     "none_free": "Ahora mismo ningún emplazamiento tiene un punto de carga libre.",
     "none_free_short": "ninguno libre",
     "navigate": "Cómo llegar",

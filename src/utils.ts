@@ -379,10 +379,27 @@ export function formatDistance(km: number, language: string, imperial = false): 
   return fmt(km, 'kilometer', km < 10 ? 1 : 0);
 }
 
+/**
+ * Whether the provider told a point's status. A point it says nothing about (unknown, no data) does not count
+ * towards a site's share of free points: Fastned, say, sends EnBW no live status at all.
+ */
+export const told = (status: Availability) => status !== 'unknown' && status !== 'no_data';
+
 export const freeCount = (station: Station) =>
   station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
 
 export const stationLevel = (station: Station) => groupLevel(station.points.map((p) => p.stateObj?.state));
+
+/**
+ * A site's colour by its share of free points (as `freeShade`) while some of them work; out of order, closed or
+ * without data keep their status colour: undefined.
+ */
+export function siteShade(station: Station): string | undefined {
+  const level = stationLevel(station);
+  if (level !== 'available' && level !== 'occupied') return undefined;
+  const known = station.points.map((p) => availability(p.stateObj?.state)).filter(told);
+  return freeShade(known.filter((a) => a === 'available').length / known.length);
+}
 
 /** The sites to show with their distance: full ones dropped and nearest first when the config asks for it. */
 export function arrangeStations(
@@ -480,7 +497,7 @@ export function statusSegments(entries: { s: string; lu: number }[] = [], start:
 
 /**
  * The whole site over time: its status as `groupLevel` gives it (free while one point is, occupied while all are
- * taken) and how many of its points with data were free.
+ * taken) and how many of the points with a told status (`told`) were free.
  */
 export function siteSegments(history: HistoryStates, entityIds: string[], start: number, end: number): Segment[] {
   const events = entityIds
@@ -492,11 +509,24 @@ export function siteSegments(history: HistoryStates, entityIds: string[], start:
     current.set(e.id, e.s);
     if (events[i + 1]?.t === e.t) return;
     const states = [...current.values()];
-    const known = states.map(availability).filter((a) => a !== 'no_data');
+    const all = states.map(availability);
+    const known = all.filter(told);
     const free = known.filter((a) => a === 'available').length;
-    marks.push({ t: e.t, status: known.length ? groupLevel(states) : 'no_data', free, total: known.length });
+    const status = all.some((a) => a !== 'no_data') ? groupLevel(states) : 'no_data';
+    marks.push({ t: e.t, status, free, total: known.length });
   });
   return toSpans(marks, start, end);
+}
+
+/**
+ * The colour for a share of free points: green when all are free, yellow at half, red when none is. Mixed in OKLCH,
+ * so the steps between stay clear instead of turning olive.
+ */
+export function freeShade(free: number): string {
+  const taken = 1 - free;
+  return taken <= 0.5
+    ? `color-mix(in oklch, var(--cs-occupied) ${taken * 200}%, var(--cs-available))`
+    : `color-mix(in oklch, var(--cs-out_of_order) ${(taken - 0.5) * 200}%, var(--cs-occupied))`;
 }
 
 /** Per slot from `start` to `end`, the time-weighted share of a site's points that were free; undefined without data. */
