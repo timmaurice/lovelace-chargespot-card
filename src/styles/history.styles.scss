@@ -69,6 +69,8 @@ dialog button {
   color: var(--secondary-text-color);
   font-size: 0.8em;
   text-align: end;
+  // Two even lines when the stats need two, not one word alone on the second.
+  text-wrap: balance;
 }
 
 .timeline {

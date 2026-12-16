@@ -31,6 +31,8 @@ As of: 2026-12-15
 
 ## Done
 
+- EVSE IDs: the bold end is the shortest one unique within the site (with the pillar where pillars count from 1, as at EnBW parks); the history dialog names a point by that end ("CCS · E903075*1").
+
 - A status change goes onto the history the card holds instead of a new recorder query for all points (a query per change before; Kamen's 56 points changed every few minutes). The full fetch every 5 minutes stays; a point showing its last status again with a newer change time (a car swap in between) still triggers one.
 - `free_soon` reads a week of history, whatever `trend_hours` says.
 - Sites sharing a name get the first part of their address that differs from the others' (list, tiles, compact, all-sites dialog).

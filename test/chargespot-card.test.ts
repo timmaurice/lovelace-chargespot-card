@@ -1060,6 +1060,13 @@ describe('splitEvseId', () => {
     expect(splitEvseId('DE*TNK*E00136*02')).toEqual(['DE*TNK*E00136*', '02']);
     expect(splitEvseId('DE-GFX-EACE0705960-1')).toEqual(['DE-GFX-EACE0705960-', '1']);
     expect(splitEvseId('ABC123')).toEqual(['', 'ABC123']);
+    // Every pillar counts from 1: the pillar comes along, for all points of the site alike.
+    const kamen = ['DE*EBW*E906148*1', 'DE*EBW*E906148*2', 'DE*EBW*E903083*1', 'DE*EBW*E903083*2'];
+    expect(kamen.map((id) => splitEvseId(id, kamen)[1])).toEqual(['E906148*1', 'E906148*2', 'E903083*1', 'E903083*2']);
+    expect(splitEvseId('DE*EBW*E906148*1', kamen)).toEqual(['DE*EBW*', 'E906148*1']);
+    // Unique numbers stay short.
+    const tesla = ['DE*TSL*E0NDHAU', 'DE*TSL*E0NDHAX'];
+    expect(tesla.map((id) => splitEvseId(id, tesla)[1])).toEqual(['E0NDHAU', 'E0NDHAX']);
   });
 });
 

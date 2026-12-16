@@ -292,10 +292,19 @@ export function evseId(hass: HomeAssistant, entityId: string, stateObj?: HassEnt
   return device?.identifiers?.find(([domain]) => SUPPORTED_PLATFORMS.includes(domain))?.[1];
 }
 
-/** An EVSE ID split before its last part, the point's number on site: "DE*TNK*E00136*" and "02". */
-export function splitEvseId(id: string): [string, string] {
-  const cut = Math.max(id.lastIndexOf('*'), id.lastIndexOf('-')) + 1;
-  return [id.slice(0, cut), id.slice(cut)];
+/**
+ * An EVSE ID split before the end that tells the point apart from the others of its site (`siblings`): its number
+ * alone where that is unique, "DE*TNK*E00136*" and "02"; with its pillar where every pillar counts from 1,
+ * "DE*EBW*" and "E906148*1". All points of a site end the same number of parts, so they read alike.
+ */
+export function splitEvseId(id: string, siblings: string[] = [id]): [string, string] {
+  const parts = (evse: string) => evse.split(/(?<=[*-])/);
+  const tail = (evse: string, n: number) => parts(evse).slice(-n).join('');
+  const longest = Math.max(...siblings.map((evse) => parts(evse).length), parts(id).length);
+  let n = 1;
+  while (n < longest && new Set(siblings.map((evse) => tail(evse, n))).size < siblings.length) n++;
+  const end = tail(id, n);
+  return [id.slice(0, id.length - end.length), end];
 }
 
 /**

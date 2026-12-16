@@ -368,7 +368,12 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     });
   }
 
-  private _renderPoint(entityId: string, stateObj?: HassEntity, typical?: Typical): TemplateResult {
+  private _renderPoint(
+    entityId: string,
+    stateObj?: HassEntity,
+    typical?: Typical,
+    siblings?: string[],
+  ): TemplateResult {
     if (!stateObj) {
       return html`<div class="warning">${localize(this.hass, 'card.entity_not_found', { entity: entityId })}</div>`;
     }
@@ -412,7 +417,13 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             >${custom ?? label}${!custom && power ? html`<span class="power"> · ${power}</span>` : nothing}</span
           >
           ${custom ? html`<span class="power">${[label, power].filter(Boolean).join(' · ')}</span>` : nothing}
-          ${id ? html`<span class="evse-id">${splitEvseId(id)[0]}<strong>${splitEvseId(id)[1]}</strong></span>` : nothing}
+          ${
+            id
+              ? html`<span class="evse-id"
+                  >${splitEvseId(id, siblings)[0]}<strong>${splitEvseId(id, siblings)[1]}</strong></span
+                >`
+              : nothing
+          }
         </span>
         <span class="state">
           <span class="times">
@@ -493,6 +504,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const freeChanged = this._justChanged(`site:${station.key}`, String(free));
     const open = Boolean(this._config.collapsed) === this._toggled.has(station.key);
     const typical = this._config.free_soon ? this._typical(station) : undefined;
+    // The site's EVSE IDs, so each point shows the end that tells it apart.
+    const ids = station.points.map((p) => evseId(this.hass, p.entityId, p.stateObj)).filter((id): id is string => !!id);
     // None free: when the first busy point likely frees up.
     const soonest = typical && !free ? this._soonest(station, typical) : undefined;
     return html`
@@ -554,7 +567,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             }
           </div>
         </div>
-        ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj, typical)) : this._renderKinds(station)}
+        ${open ? station.points.map((p) => this._renderPoint(p.entityId, p.stateObj, typical, ids)) : this._renderKinds(station)}
       </div>
     `;
   }
