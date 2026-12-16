@@ -31,6 +31,10 @@ As of: 2026-12-15
 
 ## Done
 
+- A status change goes onto the history the card holds instead of a new recorder query for all points (a query per change before; Kamen's 56 points changed every few minutes). The full fetch every 5 minutes stays; a point showing its last status again with a newer change time (a car swap in between) still triggers one.
+- `free_soon` reads a week of history, whatever `trend_hours` says.
+- Sites sharing a name get the first part of their address that differs from the others' (list, tiles, compact, all-sites dialog).
+
 - A site, kind, tile, badge or title where no point tells a status says "status unknown" instead of "0 of N free".
 
 - History dialog, 7-day view: a typical week (weekday × hour heatmap of the average share of free points, the current hour framed; the tooltip adds how often it was full) replaces the typical day.

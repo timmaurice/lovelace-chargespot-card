@@ -6,6 +6,7 @@ import {
   availability,
   axisTicks,
   describePoint,
+  distinctTitles,
   evseId,
   formatDuration,
   freeShade,
@@ -84,6 +85,7 @@ export class ChargeSpotHistory extends LitElement {
       end,
     );
     const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
+    const titles = distinctTitles(this.sites ?? []);
     // One timeline with its stats. A site's (`fade`: its point count and gradient id) is a fade, and "occupied"
     // there means no point was free; `top` sets the whole site apart from the lanes below.
     const lane = (
@@ -160,7 +162,7 @@ export class ChargeSpotHistory extends LitElement {
             ? // Several sites (the card's summary): one faded lane per site instead of every point.
               this.sites.map((s, i) =>
                 lane(
-                  siteTitle(s),
+                  titles.get(s.key) ?? siteTitle(s),
                   siteSegments(
                     this._history,
                     s.points.map((p) => p.entityId),

@@ -172,6 +172,30 @@ export function siteTitle(station: Station): string {
   return station.byOperator && street ? `${station.name} · ${street}` : station.name;
 }
 
+/**
+ * Titles for shown sites that share a name (one operator, several sites): the name with the first part of the
+ * address that differs from all the others', e.g. "IONITY Deutschland · Rasthof Brohltal Ost" where both are on "Autobahn A61".
+ * Sites whose name is their own are not in the map.
+ */
+export function distinctTitles(stations: Station[]): Map<string, string> {
+  const titles = new Map<string, string>();
+  const groups = new Map<string, Station[]>();
+  for (const s of stations) groups.set(s.name, [...(groups.get(s.name) ?? []), s]);
+  for (const [name, group] of groups) {
+    if (group.length < 2) continue;
+    const parts = group.map((s) =>
+      cleanSiteName(s.address)
+        .split(',')
+        .map((part) => part.trim()),
+    );
+    group.forEach((s, i) => {
+      const own = parts[i].find((part, k) => part && parts.every((other, j) => j === i || other[k] !== part));
+      if (own) titles.set(s.key, `${name} · ${own}`);
+    });
+  }
+  return titles;
+}
+
 /** A link that opens the site in the chosen maps app, by coordinates when known, else by address. */
 export function mapUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
   const { latitude: lat, longitude: lon } = station;
@@ -696,6 +720,32 @@ export function bridgeRestarts(entries: { s: string; lu: number }[]): { s: strin
     while (next < entries.length && availability(entries[next].s) === 'no_data') next++;
     return first === 0 || next === entries.length || (entries[next].lu - entries[first].lu) * 1000 > RESTART_GAP_MS;
   });
+}
+
+/**
+ * The history with the points' current states added where they changed after its last entry, in the form
+ * `queryHistory` gives (on/off mapped per provider); the same object when nothing changed. Undefined when a point
+ * changed but shows the status of its last entry again (a car swap in between): only a new fetch has the change.
+ */
+export function appendChanges(
+  hass: HomeAssistant,
+  history: HistoryStates,
+  entityIds: string[],
+): HistoryStates | undefined {
+  let next = history;
+  for (const id of entityIds) {
+    const stateObj = hass.states[id];
+    if (!stateObj) continue;
+    const lu = Date.parse(stateObj.last_changed) / 1000;
+    const entries = history[id] ?? [];
+    if (entries.length && lu <= entries[entries.length - 1].lu) continue;
+    const vendor = vendorOf(hass, id);
+    const s = vendor?.onOff ? fromOnOff(vendor, stateObj.state) : stateObj.state;
+    if (entries.length && s === entries[entries.length - 1].s) return undefined;
+    if (next === history) next = { ...history };
+    next[id] = [...entries, { s, lu }];
+  }
+  return next;
 }
 
 /** Home Assistant's history API, without attributes: only the states are needed. Restart gaps are bridged. */

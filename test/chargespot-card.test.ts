@@ -7,6 +7,7 @@ import {
   freedAt,
   describePoint,
   cleanSiteName,
+  distinctTitles,
   distanceKm,
   evseId,
   freeCount,
@@ -852,6 +853,57 @@ describe('Public EV Chargers (MartinKist/ha-public-ev-chargers)', () => {
     );
   });
 
+  it('adds the street in the list when two shown sites share the operator name', async () => {
+    const other = point('sensor.supercharger_2_charge_point_1', 'available', {
+      evse_id: 'DE*TES*E2*1',
+      connectors: [{ standard: 'IEC_62196_T2_COMBO', format: 'CABLE', power_type: 'DC', max_power_kw: 250 }],
+    });
+    const two: HomeAssistant = {
+      ...ocpdb,
+      states: {
+        ...ocpdb.states,
+        [other.entity_id]: other,
+        'sensor.supercharger_2_available_charge_points': point('sensor.supercharger_2_available_charge_points', '1', {
+          address: 'Friedrichstraße 2, 10117 Berlin',
+        }),
+      },
+      entities: {
+        ...ocpdb.entities,
+        [other.entity_id]: { ...entity(other.entity_id, 'charge_point'), device_id: 'p2' },
+        'sensor.supercharger_2_available_charge_points': {
+          ...entity('sensor.supercharger_2_available_charge_points', 'available_charge_points'),
+          device_id: 'p2',
+        },
+      },
+      devices: { ...ocpdb.devices, p2: { ...ocpdb.devices!.p1, id: 'p2', name: 'Friedrichstraße 2, 10117 Berlin' } },
+    };
+    const names = async (entities: string[]) => {
+      const card = document.createElement('chargespot-card') as ChargeSpotCard;
+      card.setConfig({ type: 'custom:chargespot-card', entities });
+      card.hass = two;
+      document.body.append(card);
+      await card.updateComplete;
+      const shown = [...card.shadowRoot!.querySelectorAll('.station .name')].map((n) => n.textContent);
+      card.remove();
+      return shown;
+    };
+    expect(await names([tesla.entity_id, other.entity_id])).toEqual([
+      'Tesla · Invalidenstraße 1',
+      'Tesla · Friedrichstraße 2',
+    ]);
+    // Alone, the operator's name is enough: the address line is right below.
+    expect(await names([tesla.entity_id])).toEqual(['Tesla']);
+    // Both on one road: the first part of the address that differs.
+    const site = (key: string, address: string) => ({ key, name: 'IONITY', address, points: [] });
+    expect([
+      ...distinctTitles([
+        site('w', 'Autobahn A61, Rasthof Brohltal West, 56651 Niederzissen'),
+        site('o', 'Autobahn A61, Rasthof Brohltal Ost, 56651 Niederzissen'),
+        site('x', 'Alexanderplatz 1, 10178 Berlin'),
+      ]).values(),
+    ]).toEqual(['IONITY · Rasthof Brohltal West', 'IONITY · Rasthof Brohltal Ost', 'IONITY · Alexanderplatz 1']);
+  });
+
   it("says so when the location's live data is outdated", async () => {
     const stale: HomeAssistant = {
       ...ocpdb,
@@ -1069,7 +1121,44 @@ describe('ChargeSpotCard', () => {
     expect(root.querySelector('.since')?.getAttribute('title')).toBe('seit 6 Std.');
   });
 
-  it('reloads the history when a point changes, so a car swap between two loads starts a new occupied-since', async () => {
+  it('reads a week of history for the estimates of free_soon, the bars period otherwise', async () => {
+    const reach = async (config: Record<string, unknown>) => {
+      let start = '';
+      const card = document.createElement('chargespot-card') as ChargeSpotCard;
+      card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'], ...config });
+      card.hass = {
+        ...hass,
+        callWS: async <T>(message: Record<string, unknown>) => ((start = String(message.start_time)), history) as T,
+      };
+      document.body.append(card);
+      await new Promise((resolve) => setTimeout(resolve));
+      card.remove();
+      return Math.round((Date.now() - Date.parse(start)) / hour);
+    };
+    expect(await reach({})).toBe(24);
+    expect(await reach({ free_soon: true })).toBe(168);
+    expect(await reach({ free_soon: true, trend_hours: 168 })).toBe(168);
+  });
+
+  it('adds a status change to the history it holds, without asking the recorder again', async () => {
+    let calls = 0;
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'] });
+    card.hass = { ...hass, callWS: async <T>() => (calls++, history) as T };
+    document.body.append(card);
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    // The car leaves: free since a minute, from the occupied run in the history.
+    const b = { ...hass.states['sensor.b'], state: 'AVAILABLE', last_changed: new Date(now - 60_000).toISOString() };
+    card.hass = { ...card.hass, states: { ...hass.states, 'sensor.b': b } };
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    expect(calls).toBe(1);
+    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('gerade frei');
+    card.remove();
+  });
+
+  it('reloads the history when a point changes back to its last status, so a car swap starts a new occupied-since', async () => {
     let calls = 0;
     const swap = {
       'sensor.b': [

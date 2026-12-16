@@ -21,6 +21,8 @@ import {
   formatDistance,
   formatDuration,
   freedAt,
+  appendChanges,
+  distinctTitles,
   freeCount,
   freeLabel,
   typicalOccupation,
@@ -66,6 +68,7 @@ const EDITOR_ELEMENT_NAME = `${ELEMENT_NAME}-editor`;
 
 const DEFAULT_TREND_HOURS = 24;
 const TREND_SLOTS = 24;
+const WEEK_MS = 7 * 24 * 3_600_000;
 const TREND_REFRESH_MS = 5 * 60_000;
 
 /** How long a live status change stays highlighted. */
@@ -126,9 +129,21 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     this._historyAt = 0;
   }
 
-  // Also after every change of a shown point: a car swap between two fetches would keep the old occupied-since time.
+  // A change of a shown point goes onto the history as it comes, so a car swap between two fetches shows at once;
+  // the full fetch every few minutes stays the reference, without a query per change.
   protected updated(): void {
-    if (this.hass && this._config && (!this._historyAt || this._changes() !== this._fetchedFor)) this._fetchHistory();
+    if (!this.hass || !this._config) return;
+    if (!this._historyAt) {
+      this._fetchHistory();
+      return;
+    }
+    const changes = this._changes();
+    if (changes === this._fetchedFor) return;
+    const appended = appendChanges(this.hass, this._history, this._config.entities);
+    if (appended) {
+      this._fetchedFor = changes;
+      this._history = appended;
+    } else this._fetchHistory();
   }
 
   private _changes(): string {
@@ -139,6 +154,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     return (this._config.trend_hours || DEFAULT_TREND_HOURS) * 3_600_000;
   }
 
+  /** How far back the card reads the history: the bars' period, and a week for the estimates of `free_soon`. */
+  private get _fetchMs(): number {
+    return this._config.free_soon ? Math.max(this._periodMs, WEEK_MS) : this._periodMs;
+  }
+
   private async _fetchHistory(): Promise<void> {
     this._historyAt = Date.now();
     this._fetchedFor = this._changes();
@@ -146,7 +166,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const entityIds = this._config.entities.filter((id) => this.hass.states[id]);
     if (!entityIds.length) return;
     try {
-      const history = await queryHistory(this.hass, entityIds, this._periodMs);
+      const history = await queryHistory(this.hass, entityIds, this._fetchMs);
       // A newer fetch (after a config change) may have started meanwhile; its answer wins.
       if (fetch === this._fetches) this._history = history;
     } catch {
@@ -330,7 +350,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const fromHistory = reported === undefined ? changedSince(this._history[entityId], status) : undefined;
     const start = reported ?? fromHistory?.since ?? Date.parse(stateObj.last_changed);
     // "At least" only when the history reaches back to the start of the period, not for a point added since.
-    const atLeast = Boolean(fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._periodMs) < 60_000);
+    const atLeast = Boolean(fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._fetchMs) < 60_000);
     return { start, atLeast };
   }
 
@@ -453,6 +473,9 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     );
   }
 
+  // Titles that tell shown sites with one name apart, by site key, while rendering.
+  private _titles = new Map<string, string>();
+
   // The car's range in km while rendering, from `range_entity`.
   private _range?: number;
 
@@ -477,7 +500,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
         <div class="head">
           <button class="header" aria-expanded=${open} @click=${() => this._toggle(station.key)}>
             <ha-icon class="chevron ${open ? 'open' : ''}" .icon=${'mdi:chevron-right'}></ha-icon>
-            <span class="name">${station.name}</span>
+            <span class="name">${this._titles.get(station.key) ?? station.name}</span>
           </button>
           ${this._renderTrend(station)}
           <button
@@ -567,7 +590,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             title=${localize(this.hass, 'card.show_history')}
             @click=${() => this._openHistory(station)}
           >
-            <span class="name">${siteTitle(station)}</span>
+            <span class="name">${this._titles.get(station.key) ?? siteTitle(station)}</span>
             ${distance !== undefined ? html`<span class="distance">${this._distance(distance)}</span>` : nothing}
           </button>
           ${this._renderTrend(station)}
@@ -616,7 +639,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       >
         <span class="tile-icon"><ha-icon .icon=${'mdi:ev-station'}></ha-icon></span>
         <span class="tile-info">
-          <span class="name">${siteTitle(station)}</span>
+          <span class="name">${this._titles.get(station.key) ?? siteTitle(station)}</span>
           <span class="tile-state">${state.filter(Boolean).join(' · ')}</span>
         </span>
       </button>
@@ -655,6 +678,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
     this._range = this._config.range_entity ? rangeKm(this.hass.states[this._config.range_entity]) : undefined;
     const shown = arrangeStations(stations, origin, this._config);
+    this._titles = distinctTitles(shown.map((s) => s.station));
     const { layout = 'list' } = this._config;
     const empty = !this._config.entities.length
       ? 'card.no_entities'
