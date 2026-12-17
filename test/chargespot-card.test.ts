@@ -985,6 +985,20 @@ describe('title_summary', () => {
     ]);
     // Each site is a fade of its own.
     expect([...dialog.querySelectorAll('linearGradient')].map((g) => g.id)).toEqual(['fade-all', 'fade-0', 'fade-1']);
+    // A site's name opens its points, from the history already loaded; the arrow goes back to all sites.
+    expect(dialog.querySelector('.back')).toBeNull();
+    dialog.querySelector<HTMLButtonElement>('.lane-name.pick')!.click();
+    await history.updateComplete;
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
+    expect([...dialog.querySelectorAll('.lane-name')].map((n) => n.textContent?.trim())).toEqual([
+      'Ganzer Standort',
+      'Type 2 · 01',
+      'CCS · CHAdeMO · 02',
+    ]);
+    dialog.querySelector<HTMLButtonElement>('.back')!.click();
+    await history.updateComplete;
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Berlin');
+    expect(dialog.querySelectorAll('.lane-name.pick')).toHaveLength(2);
   });
 
   it('leaves the title to ha-card without it', async () => {

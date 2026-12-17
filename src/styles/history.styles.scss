@@ -117,6 +117,19 @@ dialog button {
   border-bottom: 1px solid var(--divider-color, rgba(127, 127, 127, 0.2));
 }
 
+// A site in the summary opens its own points.
+.lane-name.pick {
+  display: flex;
+  align-items: center;
+  color: var(--primary-color);
+  --mdc-icon-size: 16px;
+}
+
+.lane-name.pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .lane.whole .lane-name {
   font-weight: 500;
 }

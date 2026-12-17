@@ -52,6 +52,8 @@ export class ChargeSpotHistory extends LitElement {
   @state() private _rankBy: RankBy = 'count';
   @state() private _expanded = new Set<Expandable>();
   @state() private _history: HistoryStates = {};
+  // A site picked from the summary's lanes: the dialog shows its points, and the arrow goes back to all sites.
+  @state() private _picked?: string;
   private _fetches = 0;
 
   protected firstUpdated(): void {
@@ -97,24 +99,33 @@ export class ChargeSpotHistory extends LitElement {
     else if (appended !== this._history) this._history = appended;
   }
 
+  /** What the dialog shows: the picked site, or what it was opened for. Its history holds all their points. */
+  private get _view(): { station: Station; sites?: Station[]; heading?: string } {
+    const site = this._picked ? this.sites?.find((s) => s.key === this._picked) : undefined;
+    if (!site) return { station: this.station, sites: this.sites, heading: this.heading };
+    // The lane's name: an operator all sites share would push the part that tells it apart past the ellipsis.
+    return { station: site, heading: this._siteNames().get(site.key) };
+  }
+
   private _renderStats(start: number, end: number): TemplateResult | typeof nothing {
     // Before the week's history arrives there is nothing to count yet.
     if (!Object.keys(this._history).length) return nothing;
+    const { station, sites } = this._view;
     const titles = this._siteNames();
-    const groups: StatsGroup[] = this.sites?.length
-      ? this.sites.map((s) => ({
+    const groups: StatsGroup[] = sites?.length
+      ? sites.map((s) => ({
           name: titles.get(s.key)!,
           ids: s.points.map((p) => p.entityId),
           spaces: s.spaces,
           points: Object.fromEntries(s.points.map((p) => [p.entityId, this._pointName(p.entityId, s.points)])),
         }))
-      : this.station.points.map((p) => ({ name: this._pointName(p.entityId), ids: [p.entityId] }));
+      : station.points.map((p) => ({ name: this._pointName(p.entityId), ids: [p.entityId] }));
     return renderStats(
       this.hass,
       this._history,
       groups,
-      !!this.sites?.length,
-      { start, end, spaces: this.station.sites ? undefined : this.station.spaces },
+      !!sites?.length,
+      { start, end, spaces: station.sites ? undefined : station.spaces },
       {
         order: this._order,
         expanded: this._expanded,
@@ -137,7 +148,7 @@ export class ChargeSpotHistory extends LitElement {
   }
 
   /** A point's name with the end of its EVSE ID that tells it apart: "1" or, where pillars repeat, "E903075*1". */
-  private _pointName(entityId: string, points = this.station.points): string {
+  private _pointName(entityId: string, points = this._view.station.points): string {
     const stateObj = this.hass.states[entityId];
     const id = evseId(this.hass, entityId, stateObj);
     const siblings = points.map((p) => evseId(this.hass, p.entityId, p.stateObj)).filter((e): e is string => !!e);
@@ -147,7 +158,7 @@ export class ChargeSpotHistory extends LitElement {
   }
 
   protected render(): TemplateResult | typeof nothing {
-    const { station } = this;
+    const { station, sites, heading } = this._view;
     if (!station || !this.hass) return nothing;
     const period = this._hours * 3_600_000;
     const end = Date.now();
@@ -178,7 +189,12 @@ export class ChargeSpotHistory extends LitElement {
       name: string,
       segments: Segment[],
       ids: string[],
-      { fade, now, top }: { fade?: { total: number; id: string }; now?: Availability; top?: boolean } = {},
+      {
+        fade,
+        now,
+        top,
+        pick,
+      }: { fade?: { total: number; id: string }; now?: Availability; top?: boolean; pick?: string } = {},
     ) => {
       const { total, longest, share } = occupiedStats(segments);
       const whole = !!fade;
@@ -189,10 +205,20 @@ export class ChargeSpotHistory extends LitElement {
       const typical = whole ? typicalOccupation(this._history, ids) : undefined;
       return html`
         <div class="lane ${top ? 'whole' : ''}">
-          <span class="lane-name">
-            ${now ? html`<span class="dot ${now}" title=${localize(this.hass, `card.status.${now}`)}></span>` : nothing}
-            ${name}
-          </span>
+          ${
+            pick
+              ? html`<button class="lane-name pick" @click=${() => (this._picked = pick)}>
+                  <span>${name}</span><ha-icon .icon=${'mdi:chevron-right'}></ha-icon>
+                </button>`
+              : html`<span class="lane-name">
+                  ${
+                    now
+                      ? html`<span class="dot ${now}" title=${localize(this.hass, `card.status.${now}`)}></span>`
+                      : nothing
+                  }
+                  ${name}
+                </span>`
+          }
           <span class="lane-stats">
             ${
               total
@@ -265,7 +291,7 @@ export class ChargeSpotHistory extends LitElement {
     };
     return html`
       <dialog
-        aria-label=${this.heading ?? siteTitle(station)}
+        aria-label=${heading ?? siteTitle(station)}
         @close=${() => this.dispatchEvent(new Event('closed'))}
         @click=${(ev: Event) => ev.target === ev.currentTarget && (ev.currentTarget as HTMLDialogElement).close()}
         @pointermove=${this._tip}
@@ -274,9 +300,19 @@ export class ChargeSpotHistory extends LitElement {
       >
         <div class="tip" hidden></div>
         <div class="dialog-head">
-          <span class="dialog-title" title=${this.heading ?? siteTitle(station)}
-            >${this.heading ?? siteTitle(station)}</span
-          >
+          ${
+            this._picked
+              ? html`<button
+                  class="close back"
+                  aria-label=${localize(this.hass, 'card.all_sites')}
+                  title=${localize(this.hass, 'card.all_sites')}
+                  @click=${() => (this._picked = undefined)}
+                >
+                  <ha-icon .icon=${'mdi:arrow-left'}></ha-icon>
+                </button>`
+              : nothing
+          }
+          <span class="dialog-title" title=${heading ?? siteTitle(station)}>${heading ?? siteTitle(station)}</span>
           ${[24, 168].map(
             (hours) =>
               html`<button
@@ -305,16 +341,16 @@ export class ChargeSpotHistory extends LitElement {
             : html`
                 ${
                   station.points.length > 1
-                    ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, ids, {
+                    ? lane(localize(this.hass, sites?.length ? 'card.all_sites' : 'card.whole_site'), site, ids, {
                         fade: { total, id: 'fade-all' },
                         top: true,
                       })
                     : nothing
                 }
                 ${
-                  this.sites?.length
+                  sites?.length
                     ? // Several sites (the card's summary): one faded lane per site instead of every point.
-                      this.sites.map((s, i) =>
+                      sites.map((s, i) =>
                         lane(
                           titles.get(s.key)!,
                           siteSegments(
@@ -325,7 +361,7 @@ export class ChargeSpotHistory extends LitElement {
                             s.spaces,
                           ),
                           s.points.map((p) => p.entityId),
-                          { fade: { total: capacity(s), id: `fade-${i}` } },
+                          { fade: { total: capacity(s), id: `fade-${i}` }, pick: s.key },
                         ),
                       )
                     : station.points.map(({ entityId, stateObj }) => {
@@ -351,7 +387,7 @@ export class ChargeSpotHistory extends LitElement {
                 </div>
                 ${iconLegend(this.hass, [
                   ...(station.points.length > 1 ? [['mdi:gauge-full', 'full'] as [string, string]] : []),
-                  ...(this.sites?.length ? [] : [['mdi:timer-outline', 'occupied'] as [string, string]]),
+                  ...(sites?.length ? [] : [['mdi:timer-outline', 'occupied'] as [string, string]]),
                   ['mdi:arrow-expand-horizontal', 'longest'],
                   ['mdi:car-electric-outline', 'sessions'],
                   ...(station.points.length > 1 ? [['mdi:approximately-equal', 'usually'] as [string, string]] : []),
@@ -424,7 +460,8 @@ export class ChargeSpotHistory extends LitElement {
     const day = (d: number) => weekday.format(new Date(2024, 0, 1 + d));
     const label = localize(this.hass, 'card.typical_week');
     const now = new Date();
-    const total = this.station.sites ? this.station.points.length : capacity(this.station);
+    const { station } = this._view;
+    const total = station.sites ? station.points.length : capacity(station);
     const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     return html`
       <div class="typical">
