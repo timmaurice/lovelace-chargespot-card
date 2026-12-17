@@ -10,7 +10,7 @@ const ENTITIES = [...site('alex', 6), ...site('tempelhof', 4), ...site('potsdam'
 const OUT = (name: string) =>
   resolve(
     dirname(fileURLToPath(import.meta.url)),
-    '../..',
+    '../../images',
     test.info().project.name === 'dark' ? name.replace('.png', '-dark.png') : name,
   );
 
