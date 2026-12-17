@@ -35,10 +35,16 @@ import {
   occupations,
   sessions,
   lengthGroups,
+  refills,
+  hourlyFull,
+  bestHours,
+  faultShare,
+  withoutSharedPrefix,
   median,
   typicalOccupation,
   axisTicks,
   operatorName,
+  hassChanged,
   pointState,
   rangeKm,
   stationLevel,
@@ -266,8 +272,8 @@ describe('siteSegments, weekHours and axisTicks', () => {
       { from: t(12), to: t(13), status: 'no_data', free: 0, total: 0 },
     ]);
     const thursday = week[3];
-    expect(thursday[10]).toEqual({ free: 0.5, full: 0.5 });
-    expect(thursday[11]).toEqual({ free: 0.5, full: 0 });
+    expect(thursday[10]).toEqual({ free: 0.5, full: 0.5, known: hour });
+    expect(thursday[11]).toEqual({ free: 0.5, full: 0, known: hour });
     expect(thursday[12]).toBeUndefined();
     expect(
       week
@@ -301,11 +307,88 @@ describe('slotAverages', () => {
   });
 });
 
+describe('withoutSharedPrefix', () => {
+  it('drops an operator all names share, and keeps names that differ', () => {
+    const names = (...list: string[]) => [...withoutSharedPrefix(new Map(list.map((n, i) => [i, n]))).values()];
+    expect(names('Berliner Stadtwerke · Alexanderplatz 1', 'Berliner Stadtwerke · Karl-Marx-Allee 34')).toEqual([
+      'Alexanderplatz 1',
+      'Karl-Marx-Allee 34',
+    ]);
+    expect(names('Berliner Stadtwerke · Alexanderplatz 1', 'Tesla · Grunerstr. 20')).toEqual([
+      'Berliner Stadtwerke · Alexanderplatz 1',
+      'Tesla · Grunerstr. 20',
+    ]);
+    expect(names('Berliner Stadtwerke · Alexanderplatz 1', 'Bahnhof')).toEqual([
+      'Berliner Stadtwerke · Alexanderplatz 1',
+      'Bahnhof',
+    ]);
+    expect(names('Berliner Stadtwerke · Alexanderplatz 1')).toEqual(['Berliner Stadtwerke · Alexanderplatz 1']);
+  });
+});
+
+describe('refills and hourlyFull', () => {
+  it('measures how long a freed point stayed free before the next car, not across an outage', () => {
+    const at = (min: number) => min * 60;
+    expect(
+      refills([
+        { s: 'CHARGING', lu: at(0) },
+        { s: 'AVAILABLE', lu: at(30) },
+        { s: 'CHARGING', lu: at(42) },
+        { s: 'AVAILABLE', lu: at(80) },
+        { s: 'OUTOFORDER', lu: at(90) },
+        { s: 'AVAILABLE', lu: at(100) },
+        { s: 'CHARGING', lu: at(110) },
+      ]),
+    ).toEqual([12 * 60_000]);
+    expect(refills()).toEqual([]);
+  });
+
+  it('weighs how often a site was full per hour by how long each day has data then', () => {
+    const day = new Date(2026, 11, 14).getTime();
+    const h = (n: number) => day + n * hour;
+    const segments = [
+      // Monday: full for the 10 minutes it has data at 8; Tuesday: free all hour.
+      { from: h(8), to: h(8) + 10 * 60_000, status: 'occupied' as const, free: 0, total: 2 },
+      { from: h(24 + 8), to: h(24 + 9), status: 'available' as const, free: 1, total: 2 },
+      { from: h(24 + 9), to: h(24 + 10), status: 'occupied' as const, free: 0, total: 2 },
+    ];
+    const full = hourlyFull(segments);
+    expect(full[8]).toBeCloseTo(10 / 70);
+    expect([full[9], full[10]]).toEqual([1, undefined]);
+  });
+
+  it('counts out of order and no data as faults, but not a station closed for the night', () => {
+    const at = (h: number) => (h * hour) / 1000;
+    const entries = [
+      { s: 'AVAILABLE', lu: at(0) },
+      { s: 'CLOSED', lu: at(2) },
+      { s: 'OUTOFORDER', lu: at(4) },
+      { s: 'unavailable', lu: at(5) },
+      { s: 'AVAILABLE', lu: at(6) },
+    ];
+    expect(faultShare(entries, 0, 8 * hour)).toBe(2 / 8);
+    expect(faultShare([], 0, hour)).toBe(0);
+  });
+
+  it('finds the emptiest daytime stretch, stopping at an hour without data', () => {
+    const shares = (set: Record<number, number>) => Array.from({ length: 24 }, (_, h) => set[h]);
+    // Full 80 % at 6 and 7, 10 % from 8 to 10, then 30 %: 8 to 11 o'clock.
+    expect(bestHours(shares({ 6: 0.8, 7: 0.8, 8: 0.1, 9: 0.12, 10: 0.1, 11: 0.3, 12: 0.3 }))).toEqual([8, 11]);
+    // An hour without data ends the stretch.
+    expect(bestHours(shares({ 8: 0.1, 10: 0.1, 11: 0.5 }))).toEqual([8, 9]);
+    // Never full, or only night-time data: no best time.
+    expect(bestHours(shares({ 8: 0, 9: 0 }))).toBeUndefined();
+    expect(bestHours(shares({ 2: 0.5 }))).toBeUndefined();
+  });
+});
+
 describe('formatClock', () => {
-  it('writes hours as h:mm, shorter times in the language’s own unit', () => {
-    expect(formatClock(5 * hour + 13 * 60_000, 'de')).toBe('5:13 h');
-    expect(formatClock(57 * hour, 'de')).toBe('57:00 h');
-    expect(formatClock(45 * 60_000, 'en')).toBe('45 min');
+  it('writes days and hours, hours as h:mm, shorter times in the language’s own unit', () => {
+    expect(formatClock(5 * hour + 13 * 60_000, 'de')).toBe('5h 13 Min.');
+    // From a day on, days and hours: 94 h 32 min reads as 3 days 22 hours.
+    expect(formatClock(94 * hour + 32 * 60_000, 'de')).toBe('3 T 22h');
+    expect(formatClock(48 * hour, 'en')).toBe('2d');
+    expect(formatClock(45 * 60_000, 'en')).toBe('45m');
     expect(formatClock(20_000, 'en')).toBe('< 1 min');
   });
 });
@@ -562,6 +645,20 @@ describe('EnBW (kegelmeier/ha-enbw)', () => {
     const [site] = groupStations(enbw, supportedSensors(enbw));
     expect(site).toMatchObject({ name: 'Europaplatz 1, 10557 Berlin', latitude: 52.525, longitude: 13.369 });
     expect(site.points.map((p) => p.entityId)).toEqual([point1.entity_id, point2.entity_id]);
+  });
+
+  it('renders again only for a change it shows: its points, their station entity, language or registries', () => {
+    const changed = (h: HomeAssistant, id: string) => ({
+      ...h,
+      states: { ...h.states, [id]: { ...h.states[id], state: 'changed' } },
+    });
+    const elsewhere = { ...enbw, states: { ...enbw.states, 'light.kitchen': point('light.kitchen', 'on') } };
+    expect(hassChanged(enbw, elsewhere, [point1.entity_id])).toBe(false);
+    expect(hassChanged(enbw, changed(enbw, point1.entity_id), [point1.entity_id])).toBe(true);
+    // The station's binary sensor holds the address: a change there shows too.
+    expect(hassChanged(enbw, changed(enbw, 'binary_sensor.hbf_available'), [point1.entity_id])).toBe(true);
+    expect(hassChanged(enbw, { ...enbw, language: 'en' }, [point1.entity_id])).toBe(true);
+    expect(hassChanged(undefined, enbw, [])).toBe(true);
   });
 
   it('names a point without data by its own part, and takes no station ID for its EVSE ID', () => {
@@ -1391,7 +1488,7 @@ describe('ChargeSpotCard', () => {
   const green = shade('var(--cs-occupied) 0%, var(--cs-available)');
   // Half free is two thirds of the way to yellow, which sits at a quarter free.
   const yellow = shade('var(--cs-occupied) 66.7%, var(--cs-available)');
-  const red = shade('var(--cs-out_of_order) 100%, var(--cs-occupied)');
+  const red = shade('var(--cs-full) 100%, var(--cs-occupied)');
 
   it('draws 24 bars of the average free count from the recorder history', async () => {
     pinClock();
@@ -1668,9 +1765,9 @@ describe('ChargeSpotCard', () => {
       'Alexanderplatz Berlin 1 von 2 frei',
       'Bahnhof 0 von 1 frei',
     ]);
-    // Its only point is out of order: red, not the orange of a busy site.
+    // Its only point is out of order: its own grey, not the orange of a busy site.
     expect(tiles[1].classList.contains('out_of_order')).toBe(true);
-    // A working site's icon takes its share of free points as colour (half free: mostly yellow); out of order keeps red.
+    // A working site's icon takes its share of free points as colour (half free: mostly yellow); out of order keeps its grey.
     expect(tiles[0].getAttribute('style')).toBe(
       '--cs-shade: color-mix(in oklch, var(--cs-occupied) 66.7%, var(--cs-available))',
     );
@@ -1717,8 +1814,8 @@ describe('ChargeSpotCard', () => {
     ]);
     expect(lanes[1].querySelector('.lane-stats')?.textContent?.trim()).toBe('nicht belegt');
     expect(parts(lanes[2]).map(([icon, text]) => [icon, text?.replace(/\s/g, ' ')])).toEqual([
-      ['mdi:timer-outline', '6:00 h (25 %)'],
-      ['mdi:arrow-expand-horizontal', '6:00 h'],
+      ['mdi:timer-outline', '6h (25 %)'],
+      ['mdi:arrow-expand-horizontal', '6h'],
       ['mdi:car-electric-outline', '1'],
     ]);
     expect(parts(lanes[2])[0][2]?.replace(/\s/g, ' ')).toBe('6 Std. belegt, 25 % der Zeit');
@@ -1740,6 +1837,14 @@ describe('ChargeSpotCard', () => {
     // Ticks every 6 hours, "now" at the end; the typical day only in the 7-day view.
     expect(dialog.querySelectorAll('.axis .tick').length).toBeGreaterThanOrEqual(3);
     expect(dialog.querySelector('.axis .now')?.textContent).toBe('jetzt');
+    // Below the lanes, what each icon stands for.
+    expect([...dialog.querySelectorAll('.legend span')].map((s) => s.textContent?.trim())).toEqual([
+      'Zeit voll',
+      'Zeit belegt',
+      'längste am Stück',
+      'Ladevorgänge',
+      'übliche Ladedauer',
+    ]);
     expect(dialog.querySelector('.typical')).toBeNull();
     dialog.querySelectorAll<HTMLButtonElement>('.period')[1].click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -1755,9 +1860,49 @@ describe('ChargeSpotCard', () => {
     expect(dialog.querySelector('.typical rect')?.getAttribute('style')).toBe(
       'fill: color-mix(in oklch, var(--cs-occupied) 0%, var(--cs-available))',
     );
+    // The colour scale under it, from none to all points free.
+    expect(dialog.querySelector('.scale')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('0 frei 2 frei');
     dialog.querySelector<HTMLButtonElement>('.close')!.click();
     await card.updateComplete;
     expect(root.querySelector('chargespot-history')).toBeNull();
+    // A point out of order all along says so, not "not occupied" (which reads as free).
+    tiles[1].click();
+    await card.updateComplete;
+    const broken = root.querySelector('chargespot-history') as LitElement;
+    await broken.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve));
+    await broken.updateComplete;
+    expect(broken.shadowRoot!.querySelector('.lane .lane-stats')?.textContent?.trim()).toBe('Außer Betrieb');
+  });
+
+  it('puts a change onto the open dialog, so a lane ends in the status its dot shows', async () => {
+    pinClock();
+    const root = await render({ entities: ['sensor.a', 'sensor.b'], layout: 'tile' });
+    root.querySelector<HTMLButtonElement>('.tile')!.click();
+    const card = root.host as ChargeSpotCard;
+    await card.updateComplete;
+    const history = root.querySelector('chargespot-history') as LitElement;
+    await history.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve));
+    await history.updateComplete;
+    const end = () =>
+      [...history.shadowRoot!.querySelectorAll('.lane')][1].querySelector('rect:last-child')?.getAttribute('class');
+    expect(end()).toBe('available');
+    // A car arrived an hour ago; the other point's state matches its history (a mismatch would read as a car swap and
+    // query the history again).
+    const { 'sensor.a': a, 'sensor.b': b } = card.hass.states;
+    card.hass = {
+      ...card.hass,
+      states: {
+        ...card.hass.states,
+        'sensor.a': { ...a, state: 'CHARGING', last_changed: new Date(now - hour).toISOString() },
+        'sensor.b': { ...b, last_changed: new Date(now - 6 * hour).toISOString() },
+      },
+    };
+    await card.updateComplete;
+    await history.updateComplete;
+    await history.updateComplete;
+    expect(end()).toBe('occupied');
   });
 
   it('opens the history dialog from the trend in the site header', async () => {
@@ -1827,6 +1972,19 @@ describe('ChargeSpotCard', () => {
     expect(texts(site, '.stats-period')[0]).toMatch(/^seit .+ · Ø 4 pro Tag$/);
     expect(texts(site, '.bar-value')).toEqual(['1 (50 %)', '0 (0 %)', '1 (50 %)', '0 (0 %)', '0 (0 %)', '0 (0 %)']);
     expect(site.querySelectorAll('.arrivals rect[data-tip]')).toHaveLength(24);
+    // The days the history covers, how often full per hour, and a fault share per point.
+    expect(site.querySelectorAll('.per-day rect')).toHaveLength(2);
+    expect(site.querySelectorAll('.full-hours rect').length).toBeGreaterThan(0);
+    expect(texts(site, '.stats-note')[0]).toMatch(
+      /^Am ehesten frei: .+ · am vollsten um .+$|^In diesem Zeitraum zu keiner Stunde voll$/,
+    );
+    expect(site.querySelectorAll('.ranking .rank-stat')).toHaveLength(8);
+    expect([...site.querySelectorAll('.ranking + .legend span')].map((s) => s.textContent?.trim())).toEqual([
+      'Ladevorgänge',
+      'übliche Ladedauer',
+      'Zeit belegt',
+      'Störung',
+    ]);
     expect(texts(site, 'h3')).toContain('Nach Ladepunkt');
     expect(site.querySelectorAll('.rank-name')).toHaveLength(2);
     // Sorted by typical length, the point without one goes last; the bars follow the sort.
@@ -1838,12 +1996,12 @@ describe('ChargeSpotCard', () => {
       '0%',
     ]);
     // Latest first, the one already on when the history begins last.
-    expect(texts(site, '.session-length')).toEqual(['2:00 h läuft', '10 Min.', '30 Min.', '≥ 4:00 h']);
+    expect(texts(site, '.session-length')).toEqual(['2h läuft', '10 Min.', '30 Min.', '≥ 4h']);
     expect(texts(site, '.session-when')[3]).toBe('schon vorher');
     // Longest first: the one already on, then the one going on, then the finished ones.
     site.querySelectorAll<HTMLButtonElement>('.list-head .period')[1].click();
     await (root.querySelector('chargespot-history') as LitElement).updateComplete;
-    expect(texts(site, '.session-length')).toEqual(['≥ 4:00 h', '2:00 h läuft', '30 Min.', '10 Min.']);
+    expect(texts(site, '.session-length')).toEqual(['≥ 4h', '2h läuft', '30 Min.', '10 Min.']);
     site.querySelector<HTMLButtonElement>('.close')!.click();
     await card.updateComplete;
 

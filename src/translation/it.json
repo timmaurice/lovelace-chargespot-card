@@ -48,7 +48,7 @@
     "stats": {
       "tab": "Statistiche",
       "sessions": "ricariche",
-      "typical": "di solito",
+      "typical": "ricarica tipica",
       "longest": "la più lunga",
       "by_length": "Per durata",
       "by_hour": "Arrivi per ora",
@@ -74,7 +74,16 @@
       "since": "da {time}",
       "last_week": "ultimi 7 giorni",
       "per_day": "{count} al giorno in media",
-      "full_sites": "Un sito è stato pieno in media il {share} del tempo."
+      "full_sites": "Un sito è stato pieno in media il {share} del tempo.",
+      "by_day": "Ricariche al giorno",
+      "full_by_hour": "Quanto spesso piena, per ora",
+      "occupied_by_hour": "Quanto spesso occupato, per ora",
+      "best": "Di giorno, più probabile libero: {range}",
+      "fullest": "più piena alle {hour}",
+      "never_full_hours": "In questo periodo mai piena a nessuna ora",
+      "refill": "Un punto liberato viene di solito ripreso dopo {duration}",
+      "rank_fault": "Ordina per guasti",
+      "fault": "fuori servizio o senza dati il {share} del tempo"
     },
     "hidden": {
       "hidden_one": "1 sito senza punto libero nascosto",
@@ -83,6 +92,15 @@
       "shown_other": "{count} siti senza punto libero",
       "show": "Mostra",
       "hide": "Nascondi"
+    },
+    "legend": {
+      "full": "tempo pieno",
+      "occupied": "tempo occupato",
+      "longest": "periodo più lungo",
+      "sessions": "ricariche",
+      "usually": "ricarica tipica",
+      "fault": "guasti",
+      "free": "{count} liberi"
     }
   },
   "editor": {

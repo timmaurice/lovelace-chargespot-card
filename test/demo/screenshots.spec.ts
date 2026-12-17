@@ -97,9 +97,9 @@ test('list, history and typical week', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Stats' }).click();
   await expect(dialog.locator('.figure')).toHaveCount(4);
   await page.mouse.move(0, 0);
-  // Down to the ranking and a little room below it: the picture stays about as tall as the others.
+  // Down to the ranking's icon legend and a little room below it: the picture stays about as tall as the others.
   const box = (await dialog.boundingBox())!;
-  const ranking = (await dialog.locator('.ranking').boundingBox())!;
+  const ranking = (await dialog.locator('.ranking + .legend').boundingBox())!;
   await page.screenshot({
     path: OUT('image-stats.png'),
     clip: { x: box.x, y: box.y, width: box.width, height: ranking.y + ranking.height + 12 - box.y },

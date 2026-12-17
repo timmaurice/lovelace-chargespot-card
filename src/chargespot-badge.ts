@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, TemplateResult, unsafeCSS } from 'lit';
+import { LitElement, PropertyValues, html, css, nothing, TemplateResult, unsafeCSS } from 'lit';
 import styles from './styles/badge.styles.scss';
 import { property, state } from 'lit/decorators.js';
 import { ChargeSpotHistory } from './history';
@@ -8,6 +8,7 @@ import {
   freeCount,
   siteFreeLabel,
   groupStations,
+  hassChanged,
   knownSites,
   positionOf,
   siteShade,
@@ -52,6 +53,14 @@ export class ChargeSpotBadge extends LitElement {
   public static async getConfigElement(): Promise<HTMLElement> {
     await import('./editor.js');
     return document.createElement('chargespot-badge-editor');
+  }
+
+  // A new `hass` comes on every state change in the house; the badge's site can be any charging point's.
+  protected shouldUpdate(changed: PropertyValues): boolean {
+    if (!this._config || changed.size > 1 || !changed.has('hass')) return true;
+    const from = this._config.nearest_free_from;
+    const watched = [...supportedSensors(this.hass), ...(from ? [from] : [])];
+    return hassChanged(changed.get('hass') as HomeAssistant | undefined, this.hass, watched);
   }
 
   /** The configured site, or the nearest one with a free point (none while no site has one). */

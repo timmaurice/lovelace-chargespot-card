@@ -1,4 +1,4 @@
-import { LitElement, TemplateResult, html, svg, css, nothing, unsafeCSS } from 'lit';
+import { LitElement, PropertyValues, TemplateResult, html, svg, css, nothing, unsafeCSS } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { Availability, HistoryStates, HomeAssistant } from './types.js';
 import { localize } from './localize';
@@ -7,6 +7,7 @@ import {
   axisTicks,
   describePoint,
   distinctTitles,
+  withoutSharedPrefix,
   evseId,
   formatClock,
   formatDuration,
@@ -15,6 +16,7 @@ import {
   occupiedStats,
   sessions,
   queryHistory,
+  appendChanges,
   siteTitle,
   splitEvseId,
   weekHours,
@@ -25,7 +27,7 @@ import {
   statusSegments,
   typicalOccupation,
 } from './utils';
-import { Expandable, RankBy, renderStats, SessionOrder, StatsGroup } from './stats';
+import { Expandable, iconLegend, RankBy, renderStats, SessionOrder, StatsGroup } from './stats';
 import historyStyles from './styles/history.styles.scss';
 
 /** Slots of the whole site's faded timeline: half an hour over a day, two hours over a week. */
@@ -65,12 +67,16 @@ export class ChargeSpotHistory extends LitElement {
     this._expanded = new Set();
     if (loaded) return;
     this._history = {};
+    await this._fetch();
+  }
+
+  private async _fetch(): Promise<void> {
     const fetch = ++this._fetches;
     try {
       const history = await queryHistory(
         this.hass,
         this.station.points.map((p) => p.entityId),
-        hours * 3_600_000,
+        this._hours * 3_600_000,
       );
       if (fetch === this._fetches) this._history = history;
     } catch {
@@ -78,13 +84,26 @@ export class ChargeSpotHistory extends LitElement {
     }
   }
 
+  // A change while the dialog is open goes onto its history as on the card, so a lane's end matches its dot; a car
+  // swap (the same status as the last entry) needs a new query.
+  protected updated(changed: PropertyValues): void {
+    if (!changed.has('hass') || !Object.keys(this._history).length) return;
+    const appended = appendChanges(
+      this.hass,
+      this._history,
+      this.station.points.map((p) => p.entityId),
+    );
+    if (!appended) this._fetch();
+    else if (appended !== this._history) this._history = appended;
+  }
+
   private _renderStats(start: number, end: number): TemplateResult | typeof nothing {
     // Before the week's history arrives there is nothing to count yet.
     if (!Object.keys(this._history).length) return nothing;
-    const titles = distinctTitles(this.sites ?? []);
+    const titles = this._siteNames();
     const groups: StatsGroup[] = this.sites?.length
       ? this.sites.map((s) => ({
-          name: titles.get(s.key) ?? siteTitle(s),
+          name: titles.get(s.key)!,
           ids: s.points.map((p) => p.entityId),
           spaces: s.spaces,
           points: Object.fromEntries(s.points.map((p) => [p.entityId, this._pointName(p.entityId, s.points)])),
@@ -105,6 +124,16 @@ export class ChargeSpotHistory extends LitElement {
         onExpand: (section) => (this._expanded = new Set([...this._expanded, section])),
       },
     );
+  }
+
+  /**
+   * The names of the card's sites, as the card tells them apart. When every one starts with the same operator
+   * ("Berliner Stadtwerke · …"), that part says nothing here and is left out.
+   */
+  private _siteNames(): Map<string, string> {
+    const sites = this.sites ?? [];
+    const titles = distinctTitles(sites);
+    return withoutSharedPrefix(new Map(sites.map((s) => [s.key, titles.get(s.key) ?? siteTitle(s)])));
   }
 
   /** A point's name with the end of its EVSE ID that tells it apart: "1" or, where pillars repeat, "E903075*1". */
@@ -139,7 +168,7 @@ export class ChargeSpotHistory extends LitElement {
     const site = siteSegments(this._history, ids, start, end, station.sites ? undefined : station.spaces);
     const total = station.sites ? station.points.length : capacity(station);
     const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
-    const titles = distinctTitles(this.sites ?? []);
+    const titles = this._siteNames();
     // One timeline with its stats. A site's (`fade`: its point count and gradient id) is a fade, and "occupied"
     // there means no point was free; `top` sets the whole site apart from the lanes below.
     // One piece of a lane's stats: an icon, a short value, and the whole sentence as its tooltip.
@@ -153,6 +182,8 @@ export class ChargeSpotHistory extends LitElement {
     ) => {
       const { total, longest, share } = occupiedStats(segments);
       const whole = !!fade;
+      // A point that was never free either (out of order all along) says its status, not "not occupied".
+      const neverFree = !whole && !segments.some((s) => s.status === 'available');
       // Charging sessions in the period (one already on at its start too); for a site how long one usually lasts.
       const count = ids.reduce((sum, id) => sum + sessions(this._history[id]).length, 0);
       const typical = whole ? typicalOccupation(this._history, ids) : undefined;
@@ -167,7 +198,13 @@ export class ChargeSpotHistory extends LitElement {
               total
                 ? nothing
                 : html`<span class="part"
-                    >${localize(this.hass, whole ? 'card.never_full' : 'card.never_occupied')}</span
+                    >${
+                      neverFree
+                        ? now
+                          ? localize(this.hass, `card.status.${now}`)
+                          : nothing
+                        : localize(this.hass, whole ? 'card.never_full' : 'card.never_occupied')
+                    }</span
                   >`
             }
             ${
@@ -279,7 +316,7 @@ export class ChargeSpotHistory extends LitElement {
                     ? // Several sites (the card's summary): one faded lane per site instead of every point.
                       this.sites.map((s, i) =>
                         lane(
-                          titles.get(s.key) ?? siteTitle(s),
+                          titles.get(s.key)!,
                           siteSegments(
                             this._history,
                             s.points.map((p) => p.entityId),
@@ -312,6 +349,13 @@ export class ChargeSpotHistory extends LitElement {
                     )}
                   <span class="now">${localize(this.hass, 'card.now')}</span>
                 </div>
+                ${iconLegend(this.hass, [
+                  ...(station.points.length > 1 ? [['mdi:gauge-full', 'full'] as [string, string]] : []),
+                  ...(this.sites?.length ? [] : [['mdi:timer-outline', 'occupied'] as [string, string]]),
+                  ['mdi:arrow-expand-horizontal', 'longest'],
+                  ['mdi:car-electric-outline', 'sessions'],
+                  ...(station.points.length > 1 ? [['mdi:approximately-equal', 'usually'] as [string, string]] : []),
+                ])}
                 ${week && site.length ? this._typicalWeek(site, lang, percent) : nothing}
               `
         }
@@ -406,9 +450,17 @@ export class ChargeSpotHistory extends LitElement {
               svg`<rect class="now" x=${now.getHours() * 10 + 0.5} y=${((now.getDay() + 6) % 7) * 10 + 0.5} width="9" height="9"></rect>`
             }
           </svg>
-          <div class="axis">
+          <div class="axis cells">
             ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
           </div>
+        </div>
+        <div class="scale">
+          ${localize(this.hass, 'card.legend.free', { count: 0 })}
+          <span
+            class="ramp"
+            style="background: linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map(freeShade).join(', ')})"
+          ></span>
+          ${localize(this.hass, 'card.legend.free', { count: total })}
         </div>
       </div>
     `;

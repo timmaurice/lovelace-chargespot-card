@@ -48,7 +48,7 @@
     "stats": {
       "tab": "Statistik",
       "sessions": "Ladevorgänge",
-      "typical": "meist",
+      "typical": "übliche Ladedauer",
       "longest": "längster",
       "by_length": "Nach Dauer",
       "by_hour": "Ankünfte nach Uhrzeit",
@@ -74,7 +74,16 @@
       "since": "seit {time}",
       "last_week": "letzte 7 Tage",
       "per_day": "Ø {count} pro Tag",
-      "full_sites": "Ein Standort war im Schnitt {share} der Zeit voll."
+      "full_sites": "Ein Standort war im Schnitt {share} der Zeit voll.",
+      "by_day": "Ladevorgänge pro Tag",
+      "full_by_hour": "Wie oft voll, je Stunde",
+      "occupied_by_hour": "Wie oft belegt, je Stunde",
+      "best": "Tagsüber am ehesten frei: {range}",
+      "fullest": "am vollsten um {hour}",
+      "never_full_hours": "In diesem Zeitraum zu keiner Stunde voll",
+      "refill": "Frei gewordene Punkte sind meist nach {duration} wieder belegt",
+      "rank_fault": "Nach Störungen sortieren",
+      "fault": "{share} der Zeit gestört (außer Betrieb oder ohne Daten)"
     },
     "hidden": {
       "hidden_one": "1 Standort ohne freien Ladepunkt ausgeblendet",
@@ -83,6 +92,15 @@
       "shown_other": "{count} Standorte ohne freien Ladepunkt",
       "show": "Anzeigen",
       "hide": "Ausblenden"
+    },
+    "legend": {
+      "full": "Zeit voll",
+      "occupied": "Zeit belegt",
+      "longest": "längste am Stück",
+      "sessions": "Ladevorgänge",
+      "usually": "übliche Ladedauer",
+      "fault": "Störung",
+      "free": "{count} frei"
     }
   },
   "editor": {

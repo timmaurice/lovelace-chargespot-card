@@ -48,7 +48,7 @@
     "stats": {
       "tab": "Statistiques",
       "sessions": "recharges",
-      "typical": "en général",
+      "typical": "recharge typique",
       "longest": "la plus longue",
       "by_length": "Par durée",
       "by_hour": "Arrivées par heure",
@@ -74,7 +74,16 @@
       "since": "depuis {time}",
       "last_week": "7 derniers jours",
       "per_day": "{count} par jour en moyenne",
-      "full_sites": "Un site était complet en moyenne {share} du temps."
+      "full_sites": "Un site était complet en moyenne {share} du temps.",
+      "by_day": "Recharges par jour",
+      "full_by_hour": "Fréquence complète, par heure",
+      "occupied_by_hour": "Fréquence occupé, par heure",
+      "best": "En journée, plus de chances d'être libre : {range}",
+      "fullest": "la plus pleine à {hour}",
+      "never_full_hours": "Jamais complète à aucune heure sur cette période",
+      "refill": "Un point libéré est en général repris au bout de {duration}",
+      "rank_fault": "Trier par pannes",
+      "fault": "hors service ou sans données {share} du temps"
     },
     "hidden": {
       "hidden_one": "1 site sans point libre masqué",
@@ -83,6 +92,15 @@
       "shown_other": "{count} sites sans point libre",
       "show": "Afficher",
       "hide": "Masquer"
+    },
+    "legend": {
+      "full": "temps complet",
+      "occupied": "temps occupé",
+      "longest": "plus longue période",
+      "sessions": "recharges",
+      "usually": "recharge typique",
+      "fault": "pannes",
+      "free": "{count} libres"
     }
   },
   "editor": {

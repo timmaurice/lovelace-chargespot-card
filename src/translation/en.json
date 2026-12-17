@@ -48,7 +48,7 @@
     "stats": {
       "tab": "Stats",
       "sessions": "sessions",
-      "typical": "usually",
+      "typical": "typical charge",
       "longest": "longest",
       "by_length": "By length",
       "by_hour": "Arrivals by hour",
@@ -74,7 +74,16 @@
       "since": "since {time}",
       "last_week": "last 7 days",
       "per_day": "{count} a day on average",
-      "full_sites": "A site was full {share} of the time on average."
+      "full_sites": "A site was full {share} of the time on average.",
+      "by_day": "Sessions per day",
+      "full_by_hour": "How often full, by hour",
+      "occupied_by_hour": "How often occupied, by hour",
+      "best": "Most likely free during the day: {range}",
+      "fullest": "fullest at {hour}",
+      "never_full_hours": "Never full at any hour in this period",
+      "refill": "A freed point is usually taken again after {duration}",
+      "rank_fault": "Sort by faults",
+      "fault": "out of order or without data {share} of the time"
     },
     "hidden": {
       "hidden_one": "1 site without a free point hidden",
@@ -83,6 +92,15 @@
       "shown_other": "{count} sites without a free point",
       "show": "Show",
       "hide": "Hide"
+    },
+    "legend": {
+      "full": "time full",
+      "occupied": "time occupied",
+      "longest": "longest stretch",
+      "sessions": "sessions",
+      "usually": "typical charge",
+      "fault": "faults",
+      "free": "{count} free"
     }
   },
   "editor": {

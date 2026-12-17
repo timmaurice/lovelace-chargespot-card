@@ -92,10 +92,15 @@ export function availability(state: string | undefined): Availability {
 /** The colour of a group of points: free when one is, occupied when one is busy, out of order when none works. */
 export function groupLevel(states: (string | undefined)[]): Availability {
   const all = states.map(availability);
-  if (all.includes('available')) return 'available';
-  if (all.includes('occupied')) return 'occupied';
-  if (all.includes('closed')) return 'closed';
-  return all.includes('out_of_order') ? 'out_of_order' : 'unknown';
+  return levelOf((status) => all.includes(status));
+}
+
+/** A group's level from which statuses its points have, by `groupLevel`'s rule. */
+function levelOf(has: (status: Availability) => boolean): Availability {
+  if (has('available')) return 'available';
+  if (has('occupied')) return 'occupied';
+  if (has('closed')) return 'closed';
+  return has('out_of_order') ? 'out_of_order' : 'unknown';
 }
 
 /**
@@ -200,6 +205,17 @@ export function distinctTitles(stations: Station[]): Map<string, string> {
   return titles;
 }
 
+/**
+ * Names without the part before " · " that all of them share, such as one operator's name before each street
+ * ("Berliner Stadtwerke · Alexanderplatz 1"); unchanged when there is only one, or when any differs or lacks it.
+ */
+export function withoutSharedPrefix<K>(names: Map<K, string>): Map<K, string> {
+  const prefixes = new Set([...names.values()].map((name) => (name.includes(' · ') ? name.split(' · ')[0] : '')));
+  const [prefix] = prefixes;
+  if (names.size < 2 || prefixes.size !== 1 || !prefix) return names;
+  return new Map([...names].map(([key, name]) => [key, name.slice(prefix.length + 3)]));
+}
+
 /** A link that opens the site in the chosen maps app, by coordinates when known, else by address. */
 export function mapUrl(station: Station, provider: ChargeSpotCardConfig['map_provider'] = 'google'): string {
   const { latitude: lat, longitude: lon } = station;
@@ -217,6 +233,18 @@ export const supportedSensors = (hass?: HomeAssistant): string[] =>
   Object.values(hass?.entities ?? {})
     .filter(isPointSensor)
     .map((entry) => entry.entity_id);
+
+/**
+ * Whether a new `hass` changes what an element shows: the states of `entityIds` or of the other entities on their
+ * devices (address, opening hours, outdated data), the language, the units or the registries. Home Assistant hands
+ * every card a new `hass` on any state change in the house; the rest are not worth a render.
+ */
+export function hassChanged(old: HomeAssistant | undefined, hass: HomeAssistant, entityIds: string[]): boolean {
+  if (!old || old.language !== hass.language || old.config !== hass.config) return true;
+  if (old.entities !== hass.entities || old.devices !== hass.devices) return true;
+  const changed = (id: string) => old.states[id] !== hass.states[id];
+  return entityIds.some((id) => changed(id) || siblings(hass, id).some((e) => changed(e.entity_id)));
+}
 
 /** Every site the supported integrations know, from all their charging point sensors, under its default name. */
 export const knownSites = (hass: HomeAssistant): Station[] => groupStations(hass, supportedSensors(hass));
@@ -544,13 +572,28 @@ export function arrangeStations(
 }
 
 /**
- * A duration as compact as the history's stats need it: "5:13 h" from an hour on, else "45 min" in the
- * language's own short unit, "< 1 min" below a minute.
+ * A duration as compact as the history's stats need it, in the language's narrow units: days and hours from a day
+ * on ("3 T 22h", "3d 22h"), else hours and minutes ("5h 13m", "45m"); "< 1 min" below a minute.
  */
 export function formatClock(ms: number, language: string): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
-  if (minutes >= 60) return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`;
-  return formatDuration(ms, language);
+  if (!minutes) return formatDuration(ms, language);
+  const parts: [number, string][] =
+    minutes >= 1440
+      ? [
+          [Math.floor(minutes / 1440), 'day'],
+          [Math.floor(minutes / 60) % 24, 'hour'],
+        ]
+      : [
+          [Math.floor(minutes / 60), 'hour'],
+          [minutes % 60, 'minute'],
+        ];
+  return parts
+    .filter(([value]) => value)
+    .map(([value, unit]) =>
+      new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' }).format(value),
+    )
+    .join(' ');
 }
 
 /** A duration in its two largest units, e.g. "2 Std. 5 Min.", or only the largest ("2 Std.") when `short`. */
@@ -611,20 +654,24 @@ export function siteSegments(
   const events = entityIds
     .flatMap((id) => (history[id] ?? []).map((e) => ({ id, t: e.lu * 1000, s: e.s })))
     .sort((a, b) => a.t - b.t);
-  const current = new Map<string, string>();
+  // Per status how many points have it now: an event moves only its own point's count, so a site's level is a
+  // lookup, not a pass over all its points.
+  const current = new Map<string, Availability>();
+  const counts = new Map<Availability, number>();
+  const n = (status: Availability) => counts.get(status) ?? 0;
   const marks: Mark[] = [];
   events.forEach((e, i) => {
-    current.set(e.id, e.s);
+    const before = current.get(e.id);
+    if (before) counts.set(before, n(before) - 1);
+    const now = availability(e.s);
+    current.set(e.id, now);
+    counts.set(now, n(now) + 1);
     if (events[i + 1]?.t === e.t) return;
-    const states = [...current.values()];
-    const all = states.map(availability);
-    const known = all.filter(told);
-    const occupied = all.filter((a) => a === 'occupied').length;
-    const { free, total } = bySpaces(known.filter((a) => a === 'available').length, occupied, known.length, spaces);
-    const level = all.some((a) => a !== 'no_data') ? groupLevel(states) : 'no_data';
+    const known = current.size - n('unknown') - n('no_data');
+    const { free, total } = bySpaces(n('available'), n('occupied'), known, spaces);
+    const level = n('no_data') < current.size ? levelOf((status) => n(status) > 0) : 'no_data';
     // A free plug without a parking space left does not make the site free.
-    const status = level === 'available' && !free ? 'occupied' : level;
-    marks.push({ t: e.t, status, free, total });
+    marks.push({ t: e.t, status: level === 'available' && !free ? 'occupied' : level, free, total });
   });
   return toSpans(marks, start, end);
 }
@@ -640,7 +687,7 @@ export function freeShade(free: number): string {
   const percent = (x: number) => `${Math.round(x * 1000) / 10}%`;
   return free >= YELLOW_AT
     ? `color-mix(in oklch, var(--cs-occupied) ${percent((1 - free) / (1 - YELLOW_AT))}, var(--cs-available))`
-    : `color-mix(in oklch, var(--cs-out_of_order) ${percent((YELLOW_AT - free) / YELLOW_AT)}, var(--cs-occupied))`;
+    : `color-mix(in oklch, var(--cs-full) ${percent((YELLOW_AT - free) / YELLOW_AT)}, var(--cs-occupied))`;
 }
 
 /**
@@ -676,9 +723,9 @@ export function slotAverages(
 
 /**
  * Per weekday (Monday first) and hour of the day, local time, from a site's timeline: the average share of its
- * points that were free, and the share of the time none was; undefined without told data.
+ * points that were free, the share of the time none was, and how long it had told data (ms); undefined without.
  */
-export function weekHours(segments: Segment[]): ({ free: number; full: number } | undefined)[][] {
+export function weekHours(segments: Segment[]): ({ free: number; full: number; known: number } | undefined)[][] {
   const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
   const [known, free, full] = [grid(), grid(), grid()];
   for (const s of segments) {
@@ -695,7 +742,7 @@ export function weekHours(segments: Segment[]): ({ free: number; full: number } 
     }
   }
   return known.map((row, day) =>
-    row.map((k, h) => (k ? { free: free[day][h] / k, full: full[day][h] / k } : undefined)),
+    row.map((k, h) => (k ? { free: free[day][h] / k, full: full[day][h] / k, known: k } : undefined)),
   );
 }
 
@@ -743,6 +790,69 @@ export function occupations(entries: { s: string; lu: number }[] = []): number[]
   return sessions(entries)
     .filter((s) => s.start !== undefined && s.end !== undefined)
     .map((s) => s.end! - s.start!);
+}
+
+/**
+ * How long the point stayed free each time a car left before the next one came, in ms: free runs between two
+ * occupations. A run that ends in out of order or in lost data (longer than a restart) does not count.
+ */
+export function refills(entries: { s: string; lu: number }[] = []): number[] {
+  const found: number[] = [];
+  // When the point turned free after a car, while it stays free.
+  let freed: number | undefined;
+  let last: Availability | undefined;
+  for (const e of entries) {
+    const status = availability(e.s);
+    // A restart's short gap is bridged when the history is read; what remains is a real outage.
+    if (status === 'occupied' && freed !== undefined) found.push(e.lu * 1000 - freed);
+    if (status === 'available' && last === 'occupied') freed = e.lu * 1000;
+    else if (status !== 'available') freed = undefined;
+    last = status;
+  }
+  return found;
+}
+
+/**
+ * Per hour of the day (local time), the share of the time with told data a site was full, from its timeline: all
+ * days together, each by how long it has data at that hour; undefined for an hour without.
+ */
+export function hourlyFull(segments: Segment[]): (number | undefined)[] {
+  const week = weekHours(segments);
+  return Array.from({ length: 24 }, (_, h) => {
+    const cells = week.map((day) => day[h]).filter((cell) => cell !== undefined);
+    const known = cells.reduce((sum, cell) => sum + cell.known, 0);
+    return known ? cells.reduce((sum, cell) => sum + cell.full * cell.known, 0) / known : undefined;
+  });
+}
+
+/**
+ * The share of its time from `start` to `end` a point was out of order, told no status or had no data. Closed
+ * (opening hours) is no fault.
+ */
+export function faultShare(entries: { s: string; lu: number }[] = [], start: number, end: number): number {
+  const spans = statusSegments(entries, start, end);
+  const total = spans.reduce((sum, s) => sum + s.to - s.from, 0);
+  const bad = spans.filter((s) => !['available', 'occupied', 'closed'].includes(s.status));
+  return total ? bad.reduce((sum, s) => sum + s.to - s.from, 0) / total : 0;
+}
+
+/**
+ * The best stretch to charge between 6 and 22 o'clock, as [first hour, hour after the last], from the share of the
+ * time full per hour: the emptiest hour and its neighbours that are nearly as empty (within 5 points). Undefined
+ * when the site was never full, or there is no daytime data.
+ */
+export function bestHours(fullAt: (number | undefined)[]): [number, number] | undefined {
+  if (!fullAt.some((share) => share !== undefined && share > 0)) return undefined;
+  const day = fullAt.map((share, h) => (h >= 6 && h < 22 ? share : undefined));
+  const told = day.filter((share): share is number => share !== undefined);
+  if (!told.length) return undefined;
+  const low = Math.min(...told);
+  const calm = (h: number) => day[h] !== undefined && day[h]! <= low + 0.05;
+  let from = day.indexOf(low);
+  let to = from;
+  while (calm(from - 1)) from--;
+  while (calm(to + 1)) to++;
+  return [from, to + 1];
 }
 
 /** The median of some lengths, undefined without any. */

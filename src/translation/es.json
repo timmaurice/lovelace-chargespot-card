@@ -48,7 +48,7 @@
     "stats": {
       "tab": "Estadísticas",
       "sessions": "cargas",
-      "typical": "normalmente",
+      "typical": "carga típica",
       "longest": "la más larga",
       "by_length": "Por duración",
       "by_hour": "Llegadas por hora",
@@ -74,7 +74,16 @@
       "since": "desde {time}",
       "last_week": "últimos 7 días",
       "per_day": "{count} al día de media",
-      "full_sites": "Una ubicación estuvo llena de media el {share} del tiempo."
+      "full_sites": "Una ubicación estuvo llena de media el {share} del tiempo.",
+      "by_day": "Cargas por día",
+      "full_by_hour": "Con qué frecuencia llena, por hora",
+      "occupied_by_hour": "Con qué frecuencia ocupado, por hora",
+      "best": "De día, más probable libre: {range}",
+      "fullest": "más llena a las {hour}",
+      "never_full_hours": "En este periodo nunca llena a ninguna hora",
+      "refill": "Un punto que se libera suele ocuparse de nuevo tras {duration}",
+      "rank_fault": "Ordenar por averías",
+      "fault": "fuera de servicio o sin datos el {share} del tiempo"
     },
     "hidden": {
       "hidden_one": "1 ubicación sin punto libre oculta",
@@ -83,6 +92,15 @@
       "shown_other": "{count} ubicaciones sin punto libre",
       "show": "Mostrar",
       "hide": "Ocultar"
+    },
+    "legend": {
+      "full": "tiempo lleno",
+      "occupied": "tiempo ocupado",
+      "longest": "tramo más largo",
+      "sessions": "cargas",
+      "usually": "carga típica",
+      "fault": "averías",
+      "free": "{count} libres"
     }
   },
   "editor": {

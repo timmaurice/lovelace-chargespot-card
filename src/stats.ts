@@ -5,10 +5,14 @@ import {
   LENGTH_GROUPS,
   formatClock,
   formatDuration,
+  bestHours,
+  faultShare,
+  freeShade,
+  hourlyFull,
   lengthGroups,
   median,
-  occupations,
   occupiedStats,
+  refills,
   sessions,
   siteSegments,
   statusSegments,
@@ -26,13 +30,20 @@ export interface StatsGroup {
 
 export type SessionOrder = 'longest' | 'latest';
 
-/** What the ranking is sorted by, highest first: sessions, typical length or share of the time busy. */
-export type RankBy = 'count' | 'typical' | 'share';
+/** What the ranking is sorted by, highest first: sessions, typical length, share of the time busy or out of order. */
+export type RankBy = 'count' | 'typical' | 'share' | 'fault';
 
 /** How many rows the ranking and the list of sessions show before "show all". */
 const LIMIT = { ranking: 10, sessions: 20 };
 
 export type Expandable = keyof typeof LIMIT;
+
+/** Icons with what each stands for, so the short values beside them read without hovering. */
+export function iconLegend(hass: HomeAssistant, items: [icon: string, key: string][]): TemplateResult {
+  return html`<div class="legend">
+    ${items.map(([icon, key]) => html`<span><ha-icon .icon=${icon}></ha-icon>${localize(hass, `card.legend.${key}`)}</span>`)}
+  </div>`;
+}
 
 /**
  * The history dialog's statistics over its period: key figures, sessions by length, arrivals by hour, a ranking of
@@ -59,19 +70,28 @@ export function renderStats(
   const t = (key: string, values?: Record<string, string | number>) => localize(hass, `card.stats.${key}`, values);
   const percent = new Intl.NumberFormat(lang, { style: 'percent' });
   const when = new Intl.DateTimeFormat(lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const ids = groups.flatMap((g) => g.ids);
+  // Each point's sessions and each site's timeline once: the figures, charts and ranking below share them.
+  const sessionsOf = new Map(ids.map((id) => [id, sessions(history[id])]));
+  const finished = (id: string) =>
+    sessionsOf
+      .get(id)!
+      .filter((s) => s.start !== undefined && s.end !== undefined)
+      .map((s) => s.end! - s.start!);
+  const siteOf = new Map(sites ? groups.map((g) => [g, siteSegments(history, g.ids, start, end, g.spaces)]) : []);
+  const whole = sites ? [] : siteSegments(history, ids, start, end, period.spaces);
   const all = groups.flatMap((g) =>
     g.ids.flatMap((id) => {
       // A session already on when the history begins (the period's start, or later for a point added since) lasted
       // at least from then; one still on runs until now.
       const first = Math.max(start, (history[id]?.[0]?.lu ?? 0) * 1000);
       const name = g.points?.[id] ? `${g.name} · ${g.points[id]}` : g.name;
-      return sessions(history[id]).map((s) => ({ ...s, name, ms: (s.end ?? end) - (s.start ?? first) }));
+      return sessionsOf.get(id)!.map((s) => ({ ...s, name, ms: (s.end ?? end) - (s.start ?? first) }));
     }),
   );
   if (!all.length) return html`<div class="stats-empty">${t('none')}</div>`;
   const lengths = all.filter((s) => s.start !== undefined && s.end !== undefined).map((s) => s.ms);
   const typical = median(lengths);
-  const ids = groups.flatMap((g) => g.ids);
   // The history may begin later than the period (a point added since, or a young recorder): say from when, and how
   // many sessions that makes a day.
   const since = Math.max(start, Math.min(...ids.map((id) => (history[id]?.[0]?.lu ?? Infinity) * 1000)));
@@ -97,16 +117,47 @@ export function renderStats(
   const hour = new Intl.DateTimeFormat(lang, { hour: 'numeric' });
   const at = (h: number) => hour.format(new Date(2000, 0, 1, h));
 
+  // Sessions begun on each day the history covers, the first and the last one in part.
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  const dayList: number[] = [];
+  for (let day = midnight(since); day <= end; day = new Date(day).setDate(new Date(day).getDate() + 1)) {
+    dayList.push(day);
+  }
+  const perDayCounts = dayList.map(
+    (day) => all.filter((s) => s.start !== undefined && midnight(s.start) === day).length,
+  );
+  const busiestDay = Math.max(...perDayCounts, 1);
+  const weekday = new Intl.DateTimeFormat(lang, { weekday: 'short' });
+  const date = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'numeric' });
+
+  // How often the site was full at each hour of the day; across sites the average of theirs, as for the share.
+  const hourlies = sites
+    ? groups.filter((g) => g.ids.some((id) => history[id]?.length)).map((g) => hourlyFull(siteOf.get(g)!))
+    : [hourlyFull(whole)];
+  const fullAt = Array.from({ length: 24 }, (_, h) => {
+    const told = hourlies.map((row) => row[h]).filter((v): v is number => v !== undefined);
+    return told.length ? told.reduce((sum, v) => sum + v, 0) / told.length : undefined;
+  });
+  const toldHours = fullAt.filter((v): v is number => v !== undefined);
+  const fullest = toldHours.length ? fullAt.indexOf(Math.max(...toldHours)) : -1;
+  const best = bestHours(fullAt);
+  const shareLabel = ids.length > 1 ? 'share_full' : 'share_occupied';
+
+  // How long a point that a car left stayed free before the next one came.
+  const gaps = ids.flatMap((id) => refills(history[id]));
+  const refill = gaps.length >= 3 ? median(gaps) : undefined;
+
+  const fault = (id: string) => faultShare(history[id], start, end);
+
   const ranking = groups
     .map((g) => ({
       name: g.name,
       known: g.ids.some((id) => history[id]?.length),
-      count: g.ids.reduce((sum, id) => sum + sessions(history[id]).length, 0),
-      typical: median(g.ids.flatMap((id) => occupations(history[id]))),
+      count: g.ids.reduce((sum, id) => sum + sessionsOf.get(id)!.length, 0),
+      typical: median(g.ids.flatMap(finished)),
       // A site counts as busy while no point was free, a point while it was occupied.
-      share: occupiedStats(
-        sites ? siteSegments(history, g.ids, start, end, g.spaces) : statusSegments(history[g.ids[0]], start, end),
-      ).share,
+      share: occupiedStats(sites ? siteOf.get(g)! : statusSegments(history[g.ids[0]], start, end)).share,
+      fault: g.ids.reduce((sum, id) => sum + fault(id), 0) / g.ids.length,
     }))
     // A point without a typical length goes last when sorting by it; ties go by sessions.
     .sort((a, b) => (b[list.rankBy] ?? -1) - (a[list.rankBy] ?? -1) || b.count - a.count);
@@ -114,14 +165,13 @@ export function renderStats(
   const top = Math.max(...ranking.map((r) => r[list.rankBy] ?? 0)) || 1;
   // The share of the time no point was free (a single point: it was occupied). Across sites all are rarely full at
   // once, so there it is the average of the sites that have a history.
-  const shares = sites
-    ? ranking.filter((r) => r.known).map((r) => r.share)
-    : [occupiedStats(siteSegments(history, ids, start, end, period.spaces)).share];
+  const shares = sites ? ranking.filter((r) => r.known).map((r) => r.share) : [occupiedStats(whole).share];
   const full = shares.length ? shares.reduce((sum, share) => sum + share, 0) / shares.length : 0;
   const rankIcons: Record<RankBy, string> = {
     count: 'mdi:car-electric-outline',
     typical: 'mdi:approximately-equal',
     share: sites ? 'mdi:gauge-full' : 'mdi:timer-outline',
+    fault: 'mdi:wrench-outline',
   };
 
   const ordered = [...all].sort((a, b) =>
@@ -157,6 +207,26 @@ export function renderStats(
         }
       </div>
 
+      ${
+        dayList.length > 1
+          ? html`<h3>${t('by_day')}</h3>
+              <svg
+                class="per-day"
+                viewBox="0 0 ${dayList.length * 10} 40"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label=${t('by_day')}
+              >
+                ${perDayCounts.map(
+                  (count, i) =>
+                    svg`<rect x=${i * 10 + 1} y=${40 - (count / busiestDay) * 38} width="8" height=${Math.max((count / busiestDay) * 38, 0.5)}
+                      data-tip=${`${date.format(dayList[i])}: ${localize(hass, count === 1 ? 'card.sessions_one' : 'card.sessions', { count })}`}></rect>`,
+                )}
+              </svg>
+              <div class="day-labels">${dayList.map((d) => html`<span>${weekday.format(d)}</span>`)}</div>`
+          : nothing
+      }
+
       <h3>${t('by_length')} <small>${t('finished', { count: lengths.length })}</small></h3>
       <div class="bars">
         ${groupsByLength.map(
@@ -178,13 +248,53 @@ export function renderStats(
               data-tip=${t('arrivals', { hour: at(h), count })}></rect>`,
         )}
       </svg>
-      <div class="axis">
+      <div class="axis cells">
         ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
       </div>
 
+      ${
+        toldHours.length
+          ? html`<h3>${t(ids.length > 1 ? 'full_by_hour' : 'occupied_by_hour')}</h3>
+              <svg
+                class="full-hours"
+                viewBox="0 0 240 10"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label=${t(ids.length > 1 ? 'full_by_hour' : 'occupied_by_hour')}
+              >
+                ${fullAt.map((share, h) =>
+                  share === undefined
+                    ? nothing
+                    : svg`<rect x=${h * 10 + 1} y="0" width="8" height="10" rx="1" style="fill: ${freeShade(1 - share)}"
+                        data-tip=${`${at(h)}: ${t(shareLabel, { share: percent.format(share) })}`}></rect>`,
+                )}
+              </svg>
+              <div class="axis cells">
+                ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
+              </div>
+              <div class="stats-note">
+                ${
+                  fullest >= 0 && fullAt[fullest]! > 0
+                    ? [
+                        best
+                          ? t('best', {
+                              range: hour.formatRange(new Date(2000, 0, 1, best[0]), new Date(2000, 0, 1, best[1])),
+                            })
+                          : '',
+                        t('fullest', { hour: at(fullest) }),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : t('never_full_hours')
+                }
+              </div>`
+          : nothing
+      }
+      ${refill !== undefined ? html`<div class="stats-note">${t('refill', { duration: formatDuration(refill, lang) })}</div>` : nothing}
+
       <div class="ranking">
         <h3 class="rank-head">${t(sites ? 'by_site' : 'by_point')}</h3>
-        ${(['count', 'typical', 'share'] as const).map(
+        ${(['count', 'typical', 'share', 'fault'] as const).map(
           (by) =>
             html`<button
               class="period rank-sort ${by === list.rankBy ? 'active' : ''}"
@@ -203,7 +313,7 @@ export function renderStats(
             <span
               class="rank-stat"
               data-tip=${localize(hass, r.count === 1 ? 'card.sessions_one' : 'card.sessions', { count: r.count })}
-              ><ha-icon .icon=${rankIcons.count}></ha-icon>${r.count}</span
+              >${r.count}</span
             >
             <span
               class="rank-stat rank-typical"
@@ -212,19 +322,26 @@ export function renderStats(
                   ? localize(hass, 'card.tip.usually', { duration: formatDuration(r.typical, lang) })
                   : t('no_typical')
               }
-              ><ha-icon .icon=${rankIcons.typical}></ha-icon>${
-                r.typical !== undefined ? formatClock(r.typical, lang) : '–'
-              }</span
+              >${r.typical !== undefined ? formatClock(r.typical, lang) : '–'}</span
             >
             <span
               class="rank-stat"
               data-tip=${t(sites ? 'share_full' : 'share_occupied', { share: percent.format(r.share) })}
-              ><ha-icon .icon=${rankIcons.share}></ha-icon>${percent.format(r.share)}</span
+              >${percent.format(r.share)}</span
+            >
+            <span class="rank-stat" data-tip=${t('fault', { share: percent.format(r.fault) })}
+              >${percent.format(r.fault)}</span
             >
           `,
         )}
       </div>
 
+      ${iconLegend(hass, [
+        [rankIcons.count, 'sessions'],
+        [rankIcons.typical, 'usually'],
+        [rankIcons.share, sites ? 'full' : 'occupied'],
+        [rankIcons.fault, 'fault'],
+      ])}
       ${more(ranking, 'ranking')}
 
       <div class="list-head">

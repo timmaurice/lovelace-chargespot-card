@@ -1,4 +1,4 @@
-import { LitElement, TemplateResult, html, svg, css, nothing, unsafeCSS } from 'lit';
+import { LitElement, PropertyValues, TemplateResult, html, svg, css, nothing, unsafeCSS } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import {
   Availability,
@@ -36,6 +36,7 @@ import {
   positionOf,
   rangeKm,
   queryHistory,
+  hassChanged,
   reportedChange,
   slotAverages,
   siteSegments,
@@ -131,6 +132,14 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     }
     this._config = config;
     this._historyAt = 0;
+  }
+
+  // Home Assistant hands over a new `hass` on every state change in the house: render only for one that shows here.
+  protected shouldUpdate(changed: PropertyValues): boolean {
+    if (!this._config || changed.size > 1 || !changed.has('hass')) return true;
+    const { entities, range_entity, distance_from } = this._config;
+    const watched = [...entities, range_entity, distance_from].filter((id): id is string => !!id);
+    return hassChanged(changed.get('hass') as HomeAssistant | undefined, this.hass, watched);
   }
 
   // A change of a shown point goes onto the history as it comes, so a car swap between two fetches shows at once;

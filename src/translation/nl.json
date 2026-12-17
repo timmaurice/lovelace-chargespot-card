@@ -48,7 +48,7 @@
     "stats": {
       "tab": "Statistieken",
       "sessions": "laadsessies",
-      "typical": "meestal",
+      "typical": "gebruikelijke laadtijd",
       "longest": "langste",
       "by_length": "Op duur",
       "by_hour": "Aankomsten per uur",
@@ -74,7 +74,16 @@
       "since": "sinds {time}",
       "last_week": "afgelopen 7 dagen",
       "per_day": "gemiddeld {count} per dag",
-      "full_sites": "Een locatie was gemiddeld {share} van de tijd vol."
+      "full_sites": "Een locatie was gemiddeld {share} van de tijd vol.",
+      "by_day": "Laadsessies per dag",
+      "full_by_hour": "Hoe vaak vol, per uur",
+      "occupied_by_hour": "Hoe vaak bezet, per uur",
+      "best": "Overdag grootste kans op vrij: {range}",
+      "fullest": "het volst om {hour}",
+      "never_full_hours": "In deze periode op geen enkel uur vol",
+      "refill": "Een vrijgekomen punt is meestal na {duration} weer bezet",
+      "rank_fault": "Sorteren op storingen",
+      "fault": "{share} van de tijd buiten gebruik of zonder data"
     },
     "hidden": {
       "hidden_one": "1 locatie zonder vrij laadpunt verborgen",
@@ -83,6 +92,15 @@
       "shown_other": "{count} locaties zonder vrij laadpunt",
       "show": "Tonen",
       "hide": "Verbergen"
+    },
+    "legend": {
+      "full": "tijd vol",
+      "occupied": "tijd bezet",
+      "longest": "langste periode",
+      "sessions": "laadsessies",
+      "usually": "gebruikelijke laadtijd",
+      "fault": "storingen",
+      "free": "{count} vrij"
     }
   },
   "editor": {
