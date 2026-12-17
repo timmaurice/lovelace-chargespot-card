@@ -83,7 +83,11 @@
       "never_full_hours": "En este periodo nunca llena a ninguna hora",
       "refill": "Un punto que se libera suele ocuparse de nuevo tras {duration}",
       "rank_fault": "Ordenar por averías",
-      "fault": "fuera de servicio o sin datos el {share} del tiempo"
+      "fault": "fuera de servicio o sin datos el {share} del tiempo",
+      "show_less": "Mostrar menos",
+      "page": "{from}–{to} de {total}",
+      "previous": "Página anterior",
+      "next": "Página siguiente"
     },
     "hidden": {
       "hidden_one": "1 ubicación sin punto libre oculta",

@@ -83,7 +83,11 @@
       "never_full_hours": "In deze periode op geen enkel uur vol",
       "refill": "Een vrijgekomen punt is meestal na {duration} weer bezet",
       "rank_fault": "Sorteren op storingen",
-      "fault": "{share} van de tijd buiten gebruik of zonder data"
+      "fault": "{share} van de tijd buiten gebruik of zonder data",
+      "show_less": "Minder tonen",
+      "page": "{from}–{to} van {total}",
+      "previous": "Vorige pagina",
+      "next": "Volgende pagina"
     },
     "hidden": {
       "hidden_one": "1 locatie zonder vrij laadpunt verborgen",

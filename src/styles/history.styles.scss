@@ -481,6 +481,26 @@ dialog button:focus-visible {
   color: var(--primary-color);
 }
 
+// Pages of the list of sessions: back, which rows, forward.
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 0.85em;
+  color: var(--secondary-text-color);
+}
+.pager button {
+  display: flex;
+  padding: 4px;
+  color: var(--primary-color);
+}
+.pager button[disabled] {
+  cursor: default;
+  opacity: 0.3;
+}
+
 // What the lane and ranking icons stand for, and the typical week's colour scale.
 .legend,
 .scale {

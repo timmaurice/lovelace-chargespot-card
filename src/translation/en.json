@@ -83,7 +83,11 @@
       "never_full_hours": "Never full at any hour in this period",
       "refill": "A freed point is usually taken again after {duration}",
       "rank_fault": "Sort by faults",
-      "fault": "out of order or without data {share} of the time"
+      "fault": "out of order or without data {share} of the time",
+      "show_less": "Show less",
+      "page": "{from}–{to} of {total}",
+      "previous": "Previous page",
+      "next": "Next page"
     },
     "hidden": {
       "hidden_one": "1 site without a free point hidden",

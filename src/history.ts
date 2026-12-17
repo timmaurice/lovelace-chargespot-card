@@ -27,7 +27,7 @@ import {
   statusSegments,
   typicalOccupation,
 } from './utils';
-import { Expandable, iconLegend, RankBy, renderStats, SessionOrder, StatsGroup } from './stats';
+import { iconLegend, RankBy, renderStats, SessionOrder, StatsGroup } from './stats';
 import historyStyles from './styles/history.styles.scss';
 
 /** Slots of the whole site's faded timeline: half an hour over a day, two hours over a week. */
@@ -50,7 +50,8 @@ export class ChargeSpotHistory extends LitElement {
   @state() private _stats = false;
   @state() private _order: SessionOrder = 'latest';
   @state() private _rankBy: RankBy = 'count';
-  @state() private _expanded = new Set<Expandable>();
+  @state() private _expanded = false;
+  @state() private _page = 0;
   @state() private _history: HistoryStates = {};
   // A site picked from the summary's lanes: the dialog shows its points, and the arrow goes back to all sites.
   @state() private _picked?: string;
@@ -66,7 +67,8 @@ export class ChargeSpotHistory extends LitElement {
     const loaded = hours === this._hours && Object.keys(this._history).length > 0;
     this._hours = hours;
     this._stats = stats;
-    this._expanded = new Set();
+    this._expanded = false;
+    this._page = 0;
     if (loaded) return;
     this._history = {};
     await this._fetch();
@@ -99,6 +101,12 @@ export class ChargeSpotHistory extends LitElement {
     else if (appended !== this._history) this._history = appended;
   }
 
+  // A picked site that left the card's sites (all its points without data for a while, so it has no address) is
+  // dropped: the dialog goes back to all sites for good instead of showing them under a back arrow.
+  protected willUpdate(): void {
+    if (this._picked && !this.sites?.some((s) => s.key === this._picked)) this._picked = undefined;
+  }
+
   /** What the dialog shows: the picked site, or what it was opened for. Its history holds all their points. */
   private get _view(): { station: Station; sites?: Station[]; heading?: string } {
     const site = this._picked ? this.sites?.find((s) => s.key === this._picked) : undefined;
@@ -129,10 +137,15 @@ export class ChargeSpotHistory extends LitElement {
       {
         order: this._order,
         expanded: this._expanded,
+        page: this._page,
         rankBy: this._rankBy,
-        onOrder: (order) => (this._order = order),
+        onOrder: (order) => {
+          this._order = order;
+          this._page = 0;
+        },
         onRankBy: (by) => (this._rankBy = by),
-        onExpand: (section) => (this._expanded = new Set([...this._expanded, section])),
+        onExpand: () => (this._expanded = !this._expanded),
+        onPage: (page) => (this._page = page),
       },
     );
   }
@@ -207,7 +220,13 @@ export class ChargeSpotHistory extends LitElement {
         <div class="lane ${top ? 'whole' : ''}">
           ${
             pick
-              ? html`<button class="lane-name pick" @click=${() => (this._picked = pick)}>
+              ? html`<button
+                  class="lane-name pick"
+                  @click=${() => {
+                    this._picked = pick;
+                    this._page = 0;
+                  }}
+                >
                   <span>${name}</span><ha-icon .icon=${'mdi:chevron-right'}></ha-icon>
                 </button>`
               : html`<span class="lane-name">
@@ -306,7 +325,10 @@ export class ChargeSpotHistory extends LitElement {
                   class="close back"
                   aria-label=${localize(this.hass, 'card.all_sites')}
                   title=${localize(this.hass, 'card.all_sites')}
-                  @click=${() => (this._picked = undefined)}
+                  @click=${() => {
+                    this._picked = undefined;
+                    this._page = 0;
+                  }}
                 >
                   <ha-icon .icon=${'mdi:arrow-left'}></ha-icon>
                 </button>`

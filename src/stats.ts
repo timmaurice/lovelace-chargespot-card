@@ -33,10 +33,8 @@ export type SessionOrder = 'longest' | 'latest';
 /** What the ranking is sorted by, highest first: sessions, typical length, share of the time busy or out of order. */
 export type RankBy = 'count' | 'typical' | 'share' | 'fault';
 
-/** How many rows the ranking and the list of sessions show before "show all". */
+/** How many rows the ranking shows folded, and the list of sessions per page. */
 const LIMIT = { ranking: 10, sessions: 20 };
-
-export type Expandable = keyof typeof LIMIT;
 
 /** Icons with what each stands for, so the short values beside them read without hovering. */
 export function iconLegend(hass: HomeAssistant, items: [icon: string, key: string][]): TemplateResult {
@@ -59,10 +57,14 @@ export function renderStats(
   list: {
     order: SessionOrder;
     rankBy: RankBy;
-    expanded: Set<Expandable>;
+    /** The ranking unfolded past its first rows. */
+    expanded: boolean;
+    /** The page of the list of sessions, from 0; one past the last shows the last. */
+    page: number;
     onOrder: (order: SessionOrder) => void;
     onRankBy: (by: RankBy) => void;
-    onExpand: (section: Expandable) => void;
+    onExpand: () => void;
+    onPage: (page: number) => void;
   },
 ): TemplateResult {
   const { start, end } = period;
@@ -177,13 +179,29 @@ export function renderStats(
   const ordered = [...all].sort((a, b) =>
     list.order === 'longest' ? b.ms - a.ms : (b.start ?? start) - (a.start ?? start),
   );
-  const cut = <T>(rows: T[], section: Expandable) =>
-    list.expanded.has(section) ? rows : rows.slice(0, LIMIT[section]);
-  const more = (rows: unknown[], section: Expandable) =>
-    rows.length > LIMIT[section] && !list.expanded.has(section)
-      ? html`<button class="show-all" @click=${() => list.onExpand(section)}>
-          ${t('show_all', { count: rows.length })}
+  // The ranking folds to its first rows and unfolds again; the sessions go page by page, however many there are.
+  const rows = list.expanded ? ranking : ranking.slice(0, LIMIT.ranking);
+  const fold =
+    ranking.length > LIMIT.ranking
+      ? html`<button class="show-all" @click=${list.onExpand}>
+          ${list.expanded ? t('show_less') : t('show_all', { count: ranking.length })}
         </button>`
+      : nothing;
+  const size = LIMIT.sessions;
+  const pages = Math.ceil(ordered.length / size);
+  const page = Math.min(list.page, pages - 1);
+  const onPage = ordered.slice(page * size, (page + 1) * size);
+  const pager =
+    pages > 1
+      ? html`<div class="pager">
+          <button aria-label=${t('previous')} ?disabled=${page === 0} @click=${() => list.onPage(page - 1)}>
+            <ha-icon .icon=${'mdi:chevron-left'}></ha-icon>
+          </button>
+          <span>${t('page', { from: page * size + 1, to: page * size + onPage.length, total: ordered.length })}</span>
+          <button aria-label=${t('next')} ?disabled=${page === pages - 1} @click=${() => list.onPage(page + 1)}>
+            <ha-icon .icon=${'mdi:chevron-right'}></ha-icon>
+          </button>
+        </div>`
       : nothing;
 
   return html`
@@ -306,7 +324,7 @@ export function renderStats(
               <ha-icon .icon=${rankIcons[by]}></ha-icon>
             </button>`,
         )}
-        ${cut(ranking, 'ranking').map(
+        ${rows.map(
           (r) => html`
             <span class="rank-name">${r.name}</span>
             <span class="bar"><span style="width: ${((r[list.rankBy] ?? 0) / top) * 100}%"></span></span>
@@ -342,7 +360,7 @@ export function renderStats(
         [rankIcons.share, sites ? 'full' : 'occupied'],
         [rankIcons.fault, 'fault'],
       ])}
-      ${more(ranking, 'ranking')}
+      ${fold}
 
       <div class="list-head">
         <h3>${t('list')}</h3>
@@ -356,7 +374,7 @@ export function renderStats(
         </span>
       </div>
       <div class="sessions">
-        ${cut(ordered, 'sessions').map(
+        ${onPage.map(
           (s) => html`
             <span class="session-when">${s.start !== undefined ? when.format(s.start) : t('before')}</span>
             <span class="session-name">${s.name}</span>
@@ -368,7 +386,7 @@ export function renderStats(
           `,
         )}
       </div>
-      ${more(ordered, 'sessions')}
+      ${pager}
     </div>
   `;
 }

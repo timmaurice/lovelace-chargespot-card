@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LitElement } from 'lit';
+import { render as draw, type LitElement } from 'lit';
 import { ChargeSpotCard } from '../src/chargespot-card';
 import {
   availability,
@@ -53,6 +53,7 @@ import {
 import { applySites, ChargeSpotBadgeEditor, ChargeSpotCardEditor, orderBySites, pickedSites } from '../src/editor';
 import { ChargeSpotBadge } from '../src/chargespot-badge';
 import { localize } from '../src/localize';
+import { renderStats } from '../src/stats';
 import { siblings } from '../src/vendors/shared/device';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
@@ -999,6 +1000,14 @@ describe('title_summary', () => {
     await history.updateComplete;
     expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Berlin');
     expect(dialog.querySelectorAll('.lane-name.pick')).toHaveLength(2);
+    // A picked site that leaves the sites (no data, so no address) takes the dialog back to all, without an arrow.
+    dialog.querySelector<HTMLButtonElement>('.lane-name.pick')!.click();
+    await history.updateComplete;
+    const view = history as unknown as { sites: { key: string }[] };
+    view.sites = view.sites.slice(1);
+    await history.updateComplete;
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Berlin');
+    expect(dialog.querySelector('.back')).toBeNull();
   });
 
   it('leaves the title to ha-card without it', async () => {
@@ -2431,5 +2440,72 @@ describe('siblings', () => {
     expect(siblings(h, 'sensor.missing')).toEqual([]);
     const moved = { ...h, entities: { ...entities, 'sensor.c': { entity_id: 'sensor.c', device_id: 'd1' } } };
     expect(siblings(moved, 'sensor.a').map((e) => e.entity_id)).toEqual(['sensor.a', 'sensor.b', 'sensor.c']);
+  });
+});
+
+describe('renderStats', () => {
+  it('pages the list of sessions and folds the ranking again', () => {
+    const start = now - 7 * 24 * hour;
+    const at = (h: number) => (start + h * hour) / 1000;
+    // Twelve points: the first charged 25 times, every other once; 36 sessions in all.
+    const history: Record<string, { s: string; lu: number }[]> = {
+      p0: Array.from({ length: 25 }, (_, k) => [
+        { s: 'AVAILABLE', lu: at(k * 4) },
+        { s: 'CHARGING', lu: at(k * 4 + 1) },
+      ]).flat(),
+    };
+    for (let i = 1; i < 12; i++) {
+      history[`p${i}`] = [
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'CHARGING', lu: at(1) },
+        { s: 'AVAILABLE', lu: at(2) },
+      ];
+    }
+    const groups = Object.keys(history).map((id) => ({ name: id, ids: [id] }));
+    const pages: number[] = [];
+    let folds = 0;
+    const el = document.createElement('div');
+    const show = (expanded: boolean, page: number) =>
+      draw(
+        renderStats(
+          { language: 'de' } as HomeAssistant,
+          history,
+          groups,
+          false,
+          { start, end: now },
+          {
+            order: 'latest',
+            rankBy: 'count',
+            expanded,
+            page,
+            onOrder: () => {},
+            onRankBy: () => {},
+            onExpand: () => folds++,
+            onPage: (p) => pages.push(p),
+          },
+        ),
+        el,
+      );
+    const text = (selector: string) => el.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+    show(false, 0);
+    expect(el.querySelectorAll('.rank-name')).toHaveLength(10);
+    expect(text('.show-all')).toBe('Alle 12 anzeigen');
+    expect(el.querySelectorAll('.session-when')).toHaveLength(20);
+    expect(text('.pager span')).toBe('1–20 von 36');
+    const [back, forward] = el.querySelectorAll<HTMLButtonElement>('.pager button');
+    expect(back.disabled).toBe(true);
+    forward.click();
+    el.querySelector<HTMLButtonElement>('.show-all')!.click();
+    expect([pages, folds]).toEqual([[1], 1]);
+    // Unfolded it folds again; the last page holds the rest.
+    show(true, 1);
+    expect(el.querySelectorAll('.rank-name')).toHaveLength(12);
+    expect(text('.show-all')).toBe('Weniger anzeigen');
+    expect(el.querySelectorAll('.session-when')).toHaveLength(16);
+    expect(text('.pager span')).toBe('21–36 von 36');
+    expect(el.querySelectorAll<HTMLButtonElement>('.pager button')[1].disabled).toBe(true);
+    // A page past the end (fewer sessions since) shows the last one.
+    show(true, 5);
+    expect(text('.pager span')).toBe('21–36 von 36');
   });
 });

@@ -83,7 +83,11 @@
       "never_full_hours": "In diesem Zeitraum zu keiner Stunde voll",
       "refill": "Frei gewordene Punkte sind meist nach {duration} wieder belegt",
       "rank_fault": "Nach Störungen sortieren",
-      "fault": "{share} der Zeit gestört (außer Betrieb oder ohne Daten)"
+      "fault": "{share} der Zeit gestört (außer Betrieb oder ohne Daten)",
+      "show_less": "Weniger anzeigen",
+      "page": "{from}–{to} von {total}",
+      "previous": "Vorherige Seite",
+      "next": "Nächste Seite"
     },
     "hidden": {
       "hidden_one": "1 Standort ohne freien Ladepunkt ausgeblendet",
