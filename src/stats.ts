@@ -229,12 +229,14 @@ export function renderStats(
 
       <div class="list-head">
         <h3>${t('list')}</h3>
-        ${(['latest', 'longest'] as const).map(
-          (order) =>
-            html`<button class="period ${order === list.order ? 'active' : ''}" @click=${() => list.onOrder(order)}>
-              ${t(`order_${order}`)}
-            </button>`,
-        )}
+        <span class="sort">
+          ${(['latest', 'longest'] as const).map(
+            (order) =>
+              html`<button class="period ${order === list.order ? 'active' : ''}" @click=${() => list.onOrder(order)}>
+                ${t(`order_${order}`)}
+              </button>`,
+          )}
+        </span>
       </div>
       <div class="sessions">
         ${cut(ordered, 'sessions').map(

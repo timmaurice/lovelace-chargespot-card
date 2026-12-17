@@ -361,8 +361,16 @@ dialog button:focus-visible {
 
 .list-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
+
+  // A heading that does not fit beside the buttons keeps its line; the buttons go below it together, to the right.
+  .sort {
+    display: flex;
+    gap: 4px;
+    margin-inline-start: auto;
+  }
 
   ha-icon {
     display: flex;
@@ -370,7 +378,8 @@ dialog button:focus-visible {
   }
 
   h3 {
-    flex: 1;
+    flex: 1 0 auto;
+    white-space: nowrap;
   }
 }
 
