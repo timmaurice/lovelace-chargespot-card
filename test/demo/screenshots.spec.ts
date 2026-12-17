@@ -76,6 +76,8 @@ test('list, history and typical week', async ({ page }) => {
   // The fast-charging park unfolded, the others folded to their plugs.
   await page.locator('chargespot-card .station .header').first().click();
   await expect(page.locator('chargespot-card .point')).toHaveCount(6);
+  // The demo frees one point just before the pictures; without its history the picture would lack "for 1 min".
+  await expect(page.locator('chargespot-card .since.fresh')).toBeVisible();
   await page.mouse.move(0, 0);
   // The chevron turns in 0.2 s.
   await page.waitForTimeout(500);

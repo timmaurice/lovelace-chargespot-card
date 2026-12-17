@@ -110,16 +110,6 @@
   --mdc-icon-size: 14px;
 }
 
-.navigate::before {
-  content: '·';
-  margin: 0 0.35em;
-  color: var(--secondary-text-color);
-}
-
-.navigate:first-child::before {
-  content: none;
-}
-
 // Only the word: the link also holds the separator dot and the icon.
 .navigate:hover span {
   text-decoration: underline;
@@ -165,11 +155,13 @@
   font-size: 0.9em;
 }
 
-// A flex row drops a leading space in the content, so the gap is a margin.
-.address + .distance::before,
-.address-row > * + .soon::before {
+// Every part of the row after the first (distance, out of range, data outdated, free soon, navigate) is set off by
+// a dot. A flex row drops a leading space in the content, so the gap is a margin.
+.address-row > * + *::before {
   content: '·';
   margin: 0 0.35em;
+  color: var(--secondary-text-color);
+  font-style: normal;
 }
 
 .trend-button:focus-visible,
