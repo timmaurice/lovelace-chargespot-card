@@ -1546,7 +1546,7 @@ describe('ChargeSpotCard', () => {
     expect(points[0].classList.contains('changed')).toBe(false);
     expect(points[1].getAttribute('style')).toContain('--cs-available');
     // The card drops the class by itself after two seconds, so the next change animates again.
-    await new Promise((r) => setTimeout(r, 2100));
+    await new Promise((r) => setTimeout(r, 2200));
     await card.updateComplete;
     expect(changed()).toEqual([]);
   });

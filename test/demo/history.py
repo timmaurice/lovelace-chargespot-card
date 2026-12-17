@@ -21,6 +21,9 @@ WEEK = 7 * 86400
 HOURS = [0.05, 0.03, 0.02, 0.02, 0.03, 0.08, 0.25, 0.5, 0.6, 0.5, 0.45, 0.5,
          0.6, 0.55, 0.5, 0.6, 0.8, 1.0, 1.0, 0.85, 0.6, 0.4, 0.25, 0.1]
 
+# Points whose car left just before the pictures are taken.
+JUST_FREED = {"alex_4"}
+
 # Per site: chance per minute that a free point gets a car at the busiest hour, and the typical session in minutes.
 SITES = {
     "alex": (0.1, 40),
@@ -87,6 +90,9 @@ def main(db_path: str, points_path: str) -> None:
             since = now - rng.uniform(0.2, 0.7) * typical * 60
         else:
             since = now - rng.uniform(5, 60) * 60
+            # One car has just left, so the pictures show a point freed minutes ago ("for 2 mins").
+            if key in JUST_FREED:
+                since = now - 90
         rows = simulate(rng, rate, typical, now - WEEK - 3600, since - 300)
         if rows[-1][1] == status:
             rows.append((since - 300, "CHARGING" if status == "AVAILABLE" else "AVAILABLE"))

@@ -482,7 +482,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     if (!seen) this._seen.set(key, { value, at: 0 });
     else if (seen.value !== value) {
       this._seen.set(key, { value, at: Date.now() });
-      setTimeout(() => this.requestUpdate(), CHANGE_MS);
+      // A little after the two seconds: a timer may fire a hair before Date.now() says they are over.
+      setTimeout(() => this.requestUpdate(), CHANGE_MS + 50);
     }
     return Date.now() - (this._seen.get(key)?.at ?? 0) < CHANGE_MS;
   }
