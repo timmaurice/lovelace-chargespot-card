@@ -48,9 +48,9 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
   </tr>
   <tr>
     <td colspan="2" align="center" valign="top">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/images/image-badge-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/images/image-badge.png" alt="Badges" width="640" /></picture><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/images/image-badge-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/images/image-badge.png" alt="Badges" width="350" /></picture><br />
       <b>Badges</b><br />
-      <sub>"3 of 10 free" at the top of a dashboard</sub>
+      <sub>A site's free count at the top of a dashboard, here "2 of 6 free" and "0 of 4 free"</sub>
     </td>
   </tr>
 </table>
@@ -350,7 +350,7 @@ It uses its own Home Assistant (`docker-compose.e2e.yml`, port 8145), so the man
 npm run screenshots
 ```
 
-Takes the pictures at the top of this README from a demo Home Assistant of its own (`docker-compose.demo.yml`, port 8146): the stand-in integration shows invented sites in Berlin (`test/demo/points.json`), and `test/demo/history.py` writes a week of made-up charging into its recorder, so bars, dialog and typical week are full. No real charging data ends up in the pictures. Log in to it at http://localhost:8146 with `admin` / `password`; the demo dashboard is `/e2e-demo/0` to `/e2e-demo/3`.
+Takes the pictures at the top of this README, light and dark (`images/`, the dark ones end in `-dark.png`), from a demo Home Assistant of its own (`docker-compose.demo.yml`, port 8146): the stand-in integration shows invented sites in Berlin (`test/demo/points.json`), and `test/demo/history.py` writes a week of made-up charging into its recorder, so bars, dialog and typical week are full. No real charging data ends up in the pictures. Log in to it at http://localhost:8146 with `admin` / `password`; the demo dashboard is `/e2e-demo/0` to `/e2e-demo/3`.
 
 </details>
 

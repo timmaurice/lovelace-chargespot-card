@@ -95,12 +95,12 @@ test('list, history and typical week', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Stats' }).click();
   await expect(dialog.locator('.figure')).toHaveCount(4);
   await page.mouse.move(0, 0);
-  // Down to the list of sessions: the picture stays about as tall as the others.
+  // Down to the ranking and a little room below it: the picture stays about as tall as the others.
   const box = (await dialog.boundingBox())!;
-  const list = (await dialog.locator('.list-head').last().boundingBox())!;
+  const ranking = (await dialog.locator('.ranking').boundingBox())!;
   await page.screenshot({
     path: OUT('image-stats.png'),
-    clip: { x: box.x, y: box.y, width: box.width, height: list.y - box.y },
+    clip: { x: box.x, y: box.y, width: box.width, height: ranking.y + ranking.height + 12 - box.y },
   });
 });
 
@@ -117,9 +117,13 @@ test('compact list', async ({ page }) => {
 
 test('badges', async ({ page }) => {
   await open(page, VIEW.badge);
-  await expect(page.locator('chargespot-badge')).toHaveCount(2);
-  await page
-    .locator('hui-view-badges, .badges')
-    .first()
-    .screenshot({ path: OUT('image-badge.png') });
+  const badges = page.locator('chargespot-badge');
+  await expect(badges).toHaveCount(2);
+  // Only the badges and a little room around them: the row they sit in spans the whole view and would leave a thin
+  // strip with tiny badges in the README.
+  const boxes = await Promise.all([badges.nth(0).boundingBox(), badges.nth(1).boundingBox()]);
+  const [x, y] = [Math.min(...boxes.map((b) => b!.x)) - 8, Math.min(...boxes.map((b) => b!.y)) - 8];
+  const right = Math.max(...boxes.map((b) => b!.x + b!.width)) + 8;
+  const bottom = Math.max(...boxes.map((b) => b!.y + b!.height)) + 8;
+  await page.screenshot({ path: OUT('image-badge.png'), clip: { x, y, width: right - x, height: bottom - y } });
 });
