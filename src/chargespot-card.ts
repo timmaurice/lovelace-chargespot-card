@@ -105,6 +105,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   private _fetches = 0;
   // The site whose history dialog is open.
   @state() private _dialog?: string;
+  // Sites without a free point shown for now, though `only_free` hides them.
+  @state() private _showHidden = false;
   // Last seen value per point (status) and site (free count), and when it changed, to animate live changes.
   private _seen = new Map<string, { value: string; at: number }>();
   private _ticker?: number;
@@ -676,6 +678,19 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     `;
   }
 
+  /** How many sites `only_free` hides, and a link that shows them for now (or hides them again). */
+  private _renderHidden(count: number): TemplateResult {
+    const key = `card.hidden.${this._showHidden ? 'shown' : 'hidden'}_${count === 1 ? 'one' : 'other'}`;
+    return html`
+      <div class="hidden-note">
+        <span>${localize(this.hass, key, { count })}</span>
+        <button @click=${() => (this._showHidden = !this._showHidden)}>
+          ${localize(this.hass, this._showHidden ? 'card.hidden.hide' : 'card.hidden.show')}
+        </button>
+      </div>
+    `;
+  }
+
   /** The title with one chip for all shown sites together, e.g. "47 of 62 free". */
   private _renderTitle(stations: Station[]): TemplateResult {
     const all = this._allSites(stations);
@@ -704,8 +719,12 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const stations = groupStations(this.hass, entities, this._config.names, this._config.spaces);
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
     this._range = this._config.range_entity ? rangeKm(this.hass.states[this._config.range_entity]) : undefined;
-    const shown = arrangeStations(stations, origin, this._config);
-    this._titles = distinctTitles(shown.map((s) => s.station));
+    // `only_free` hides sites from the list, not from the counts: the title's count and its history cover them all.
+    const all = arrangeStations(stations, origin, { ...this._config, only_free: false });
+    const free = this._config.only_free ? arrangeStations(stations, origin, this._config) : all;
+    const hidden = all.length - free.length;
+    const shown = this._showHidden ? all : free;
+    this._titles = distinctTitles(all.map((s) => s.station));
     const { layout = 'list' } = this._config;
     const empty = !this._config.entities.length
       ? 'card.no_entities'
@@ -715,7 +734,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const { title, title_summary } = this._config;
     return html`
       <ha-card .header=${title_summary ? undefined : title}>
-        ${title_summary ? this._renderTitle(shown.map((s) => s.station)) : nothing}
+        ${title_summary ? this._renderTitle(all.map((s) => s.station)) : nothing}
         <div class="card-content ${layout === 'tile' ? 'tiles' : layout}">
           ${
             shown.length
@@ -728,10 +747,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
                 )
               : html`<div class="warning">${localize(this.hass, empty)}</div>`
           }
+          ${hidden ? this._renderHidden(hidden) : nothing}
         </div>
         ${this._renderDialog(
           stations,
-          shown.map((s) => s.station),
+          all.map((s) => s.station),
         )}
       </ha-card>
     `;

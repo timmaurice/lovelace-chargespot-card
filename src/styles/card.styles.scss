@@ -373,6 +373,39 @@ button.summary:focus-visible {
   overflow-wrap: anywhere;
 }
 
+// "2 sites without a free point hidden · Show": a quiet line below the sites, the link in the primary colour.
+.hidden-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.35em;
+  color: var(--secondary-text-color);
+  font-size: 0.9em;
+
+  // The dot belongs to the text, not the link: it is neither underlined nor framed with it.
+  span::after {
+    content: ' ·';
+  }
+
+  button {
+    all: unset;
+    cursor: pointer;
+    color: var(--primary-color);
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+  }
+}
+
+.tiles .hidden-note {
+  padding: 8px 12px;
+}
+
 // Tiles have no padding of their own; a missing point's warning gets the tile's inset.
 .tiles .warning {
   padding: 8px 12px;

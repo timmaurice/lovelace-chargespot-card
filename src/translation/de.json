@@ -75,6 +75,14 @@
       "last_week": "letzte 7 Tage",
       "per_day": "Ø {count} pro Tag",
       "full_sites": "Ein Standort war im Schnitt {share} der Zeit voll."
+    },
+    "hidden": {
+      "hidden_one": "1 Standort ohne freien Ladepunkt ausgeblendet",
+      "hidden_other": "{count} Standorte ohne freien Ladepunkt ausgeblendet",
+      "shown_one": "1 Standort ohne freien Ladepunkt",
+      "shown_other": "{count} Standorte ohne freien Ladepunkt",
+      "show": "Anzeigen",
+      "hide": "Ausblenden"
     }
   },
   "editor": {

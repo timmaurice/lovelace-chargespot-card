@@ -75,6 +75,14 @@
       "last_week": "últimos 7 días",
       "per_day": "{count} al día de media",
       "full_sites": "Una ubicación estuvo llena de media el {share} del tiempo."
+    },
+    "hidden": {
+      "hidden_one": "1 ubicación sin punto libre oculta",
+      "hidden_other": "{count} ubicaciones sin punto libre ocultas",
+      "shown_one": "1 ubicación sin punto libre",
+      "shown_other": "{count} ubicaciones sin punto libre",
+      "show": "Mostrar",
+      "hide": "Ocultar"
     }
   },
   "editor": {

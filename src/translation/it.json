@@ -75,6 +75,14 @@
       "last_week": "ultimi 7 giorni",
       "per_day": "{count} al giorno in media",
       "full_sites": "Un sito è stato pieno in media il {share} del tempo."
+    },
+    "hidden": {
+      "hidden_one": "1 sito senza punto libero nascosto",
+      "hidden_other": "{count} siti senza punto libero nascosti",
+      "shown_one": "1 sito senza punto libero",
+      "shown_other": "{count} siti senza punto libero",
+      "show": "Mostra",
+      "hide": "Nascondi"
     }
   },
   "editor": {

@@ -75,6 +75,14 @@
       "last_week": "afgelopen 7 dagen",
       "per_day": "gemiddeld {count} per dag",
       "full_sites": "Een locatie was gemiddeld {share} van de tijd vol."
+    },
+    "hidden": {
+      "hidden_one": "1 locatie zonder vrij laadpunt verborgen",
+      "hidden_other": "{count} locaties zonder vrij laadpunt verborgen",
+      "shown_one": "1 locatie zonder vrij laadpunt",
+      "shown_other": "{count} locaties zonder vrij laadpunt",
+      "show": "Tonen",
+      "hide": "Verbergen"
     }
   },
   "editor": {

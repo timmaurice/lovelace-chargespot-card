@@ -1862,6 +1862,29 @@ describe('ChargeSpotCard', () => {
     expect(none.textContent).toContain('Gerade hat kein Standort einen freien Ladepunkt.');
   });
 
+  it('counts hidden sites in the title and its history, and shows them on request', async () => {
+    const root = await render({ entities: ['sensor.a', 'sensor.b', 'sensor.c'], only_free: true, title_summary: true });
+    const card = root.host as ChargeSpotCard;
+    const names = () => [...root.querySelectorAll('.station .name')].map((n) => n.textContent);
+    expect(names()).toEqual(['Alexanderplatz Berlin']);
+    // Bahnhof is hidden, not gone: the title counts its point too.
+    expect(root.querySelector('.card-header .summary')?.textContent?.trim()).toBe('1 von 3 frei');
+    const note = () => root.querySelector('.hidden-note')!.textContent!.replace(/\s+/g, ' ').trim();
+    // The dot before the link is drawn by CSS, not text.
+    expect(note()).toBe('1 Standort ohne freien Ladepunkt ausgeblendet Anzeigen');
+    root.querySelector<HTMLButtonElement>('.hidden-note button')!.click();
+    await card.updateComplete;
+    expect(names()).toEqual(['Alexanderplatz Berlin', 'Bahnhof']);
+    expect(note()).toBe('1 Standort ohne freien Ladepunkt Ausblenden');
+    // The history of all sites covers the hidden one as well.
+    root.querySelector<HTMLButtonElement>('.hidden-note button')!.click();
+    await card.updateComplete;
+    root.querySelector<HTMLButtonElement>('.card-header .summary')!.click();
+    await card.updateComplete;
+    const dialog = root.querySelector('chargespot-history') as LitElement & { sites: { name: string }[] };
+    expect(dialog.sites.map((s) => s.name)).toEqual(['Alexanderplatz Berlin', 'Bahnhof']);
+  });
+
   it('sizes itself for masonry by sites and the points it shows', () => {
     const card = document.createElement('chargespot-card') as ChargeSpotCard;
     card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b', 'sensor.c'] });

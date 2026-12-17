@@ -75,6 +75,14 @@
       "last_week": "last 7 days",
       "per_day": "{count} a day on average",
       "full_sites": "A site was full {share} of the time on average."
+    },
+    "hidden": {
+      "hidden_one": "1 site without a free point hidden",
+      "hidden_other": "{count} sites without a free point hidden",
+      "shown_one": "1 site without a free point",
+      "shown_other": "{count} sites without a free point",
+      "show": "Show",
+      "hide": "Hide"
     }
   },
   "editor": {
