@@ -1179,6 +1179,27 @@ describe('groupStations', () => {
     expect(site.points.map((p) => p.entityId)).toEqual(['sensor.a', 'sensor.b']);
   });
 
+  it('keeps a point without data with its site: the point on a device of the same name', () => {
+    // Its whole location sends nothing (Public EV Chargers: a device per location): no address to group by.
+    const quiet: HomeAssistant = {
+      ...hass,
+      states: { ...hass.states, 'sensor.quiet': point('sensor.quiet', 'unavailable') },
+      entities: {
+        ...hass.entities,
+        'sensor.quiet': { entity_id: 'sensor.quiet', device_id: 'd3', platform: 'chargecloud' },
+      },
+      devices: { ...hass.devices, d3: { id: 'd3', name: 'Alexanderplatz' } },
+    };
+    // Listed first, before the points that tell the address: still with them.
+    const sites = groupStations(quiet, ['sensor.quiet', 'sensor.a', 'sensor.b', 'sensor.c']);
+    expect(sites.map((s) => [s.address, s.points.map((p) => p.entityId).sort()])).toEqual([
+      ['Alexanderplatz 1, 10178 Berlin', ['sensor.a', 'sensor.b', 'sensor.quiet']],
+      ['Europaplatz 1, Berlin', ['sensor.c']],
+    ]);
+    // Without a namesake it stays on its own.
+    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['sensor.quiet']);
+  });
+
   it('groups points by address, keeps order and names the site after its device', () => {
     const stations = groupStations(hass, ['sensor.a', 'sensor.c', 'sensor.b', 'sensor.missing']);
     expect(stations.map((s) => [s.name, s.points.length])).toEqual([

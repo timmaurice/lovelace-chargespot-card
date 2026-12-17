@@ -249,21 +249,35 @@ export function groupStations(
     );
     return sibling ? hass.states[sibling.entity_id].attributes : {};
   };
-  for (const entityId of entityIds) {
+  const found = entityIds.map((entityId) => {
     const stateObj = pointState(hass, entityId);
     const own = stateObj?.attributes ?? {};
     const attrs = typeof own.address !== 'string' ? { ...deviceSite(entityId), ...own } : own;
     const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
     const city = [attrs.postal_code, attrs.city].filter(Boolean).join(' ');
-    const address = [street, city].filter(Boolean).join(', ');
+    return { entityId, stateObj, attrs, address: [street, city].filter(Boolean).join(', ') };
+  });
+  // A point without data whose whole location has none either (Public EV Chargers makes a device per location, and
+  // a site can be several) still belongs with its site: the point of another location on a device of the same name.
+  const deviceName = (entityId: string) => hass.devices?.[hass.entities?.[entityId]?.device_id ?? '']?.name ?? '';
+  const byDevice = new Map(
+    found.filter((f) => f.address && deviceName(f.entityId)).map((f) => [deviceName(f.entityId), f]),
+  );
+  for (const { entityId, stateObj, ...point } of found) {
+    // The site comes from the point itself, or from its namesake when it tells none.
+    const {
+      attrs,
+      address,
+      entityId: source,
+    } = point.address ? { ...point, entityId } : (byDevice.get(deviceName(entityId)) ?? { ...point, entityId });
     const key = address || entityId;
     if (!stations.has(key)) {
-      const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
-      const raw = device?.name || attrs.friendly_name || entityId;
+      const device = hass.devices?.[hass.entities?.[source]?.device_id ?? ''];
+      const raw = device?.name || attrs.friendly_name || source;
       // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
-      const operator = operatorName(vendorOf(hass, entityId)?.operator?.(hass, entityId));
+      const operator = operatorName(vendorOf(hass, source)?.operator?.(hass, source));
       // Only the point's own provider tidies its name: another's rule can cut a real word. Without one, all try.
-      const vendor = vendorOf(hass, entityId);
+      const vendor = vendorOf(hass, source);
       const tidied = vendor ? vendor.siteName?.(raw).trim() || raw : cleanSiteName(raw);
       const shown = device?.name_by_user || operator || tidied;
       // Own names are keyed by the site's address, which stays unique when two sites share a name.
