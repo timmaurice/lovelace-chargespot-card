@@ -93,7 +93,7 @@
     "trend": "Mostrar la tendencia de puntos libres",
     "just_freed_minutes": "Destacar puntos recién liberados (minutos, 0 = nunca)",
     "trend_hours": "Periodo de la tendencia y del historial (horas)",
-    "point_labels": "Poner nombre a los puntos de carga",
+    "point_labels": "Plazas y puntos de carga",
     "distance_from": "Mostrar la distancia desde (zona, persona o vehículo)",
     "sort_by_distance": "El emplazamiento más cercano primero",
     "range_entity": "Autonomía del coche (sensor, atenúa los emplazamientos fuera de alcance)",
@@ -117,8 +117,11 @@
       "nearest_free_from": "Mostrar el emplazamiento libre más cercano, medido desde (zona, persona o vehículo)",
       "entity": "Emplazamiento",
       "name": "Nombre",
-      "show_name": "Mostrar nombre"
+      "show_name": "Mostrar nombre",
+      "spaces": "Plazas"
     },
-    "free_soon": "Estimar cuándo se liberan los puntos ocupados"
+    "free_soon": "Estimar cuándo se liberan los puntos ocupados",
+    "spaces": "Plazas",
+    "spaces_helper": "Solo si varios conectores comparten plaza"
   }
 }

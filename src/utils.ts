@@ -138,6 +138,10 @@ export interface Station {
   byOperator?: boolean;
   /** The provider says the live data of a point here is outdated. */
   outdated?: boolean;
+  /** Parking spaces, set by hand where several plugs share one: no more points count as free than cars still fit. */
+  spaces?: number;
+  /** The sites this one stands for (the title's count of all of them): counted one by one. */
+  sites?: Station[];
   latitude?: number;
   longitude?: number;
   points: { entityId: string; stateObj?: HassEntity }[];
@@ -231,7 +235,12 @@ export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
  * Groups the configured charging points by the site they stand at, keeping the configured order.
  * Points without an address each get their own group.
  */
-export function groupStations(hass: HomeAssistant, entityIds: string[], names: Record<string, string> = {}): Station[] {
+export function groupStations(
+  hass: HomeAssistant,
+  entityIds: string[],
+  names: Record<string, string> = {},
+  spaces: Record<string, number> = {},
+): Station[] {
   const stations = new Map<string, Station>();
   // EnBW keeps the address and position on the station's own entity, not on its points: look on the device.
   const deviceSite = (entityId: string) => {
@@ -265,6 +274,7 @@ export function groupStations(hass: HomeAssistant, entityIds: string[], names: R
         name,
         address,
         byOperator: name === operator && !device?.name_by_user,
+        spaces: spaces[key] || undefined,
         latitude: position(attrs.latitude),
         longitude: position(attrs.longitude),
         points: [],
@@ -453,10 +463,42 @@ export function freeLabel(hass: HomeAssistant, states: (string | undefined)[]): 
   return localize(hass, 'card.free', { free: known.filter((a) => a === 'available').length, total: states.length });
 }
 
-export const freeCount = (station: Station) =>
-  station.points.filter((p) => availability(p.stateObj?.state) === 'available').length;
+/**
+ * Free points and what they count out of, by a site's parking spaces where set: no more free than cars still fit,
+ * out of no more spaces than plugs. The live count and the history both go by it.
+ */
+function bySpaces(free: number, occupied: number, total: number, spaces?: number): { free: number; total: number } {
+  if (!spaces) return { free, total };
+  return { free: Math.max(0, Math.min(free, spaces - occupied)), total: Math.min(total, spaces) };
+}
 
-export const stationLevel = (station: Station) => groupLevel(station.points.map((p) => p.stateObj?.state));
+/** A site's free points, but no more than cars still fit where its parking spaces are set (`spaces`). */
+export function freeCount(station: Station): number {
+  if (station.sites) return station.sites.reduce((sum, s) => sum + freeCount(s), 0);
+  const all = station.points.map((p) => availability(p.stateObj?.state));
+  const count = (status: Availability) => all.filter((a) => a === status).length;
+  return bySpaces(count('available'), count('occupied'), all.length, station.spaces).free;
+}
+
+/** What a site's count is out of: its parking spaces where set (no more than its points), else its points. */
+export const capacity = (station: Station): number =>
+  station.sites
+    ? station.sites.reduce((sum, s) => sum + capacity(s), 0)
+    : bySpaces(0, 0, station.points.length, station.spaces).total;
+
+/** "1 of 2 free" for a site (or all, `sites`), or "status unknown" when none of its points tells one. */
+export function siteFreeLabel(hass: HomeAssistant, station: Station): string {
+  if (!station.points.some((p) => told(availability(p.stateObj?.state)))) {
+    return localize(hass, 'card.status_unknown');
+  }
+  return localize(hass, 'card.free', { free: freeCount(station), total: capacity(station) });
+}
+
+/** A site's colour: as its points' (`groupLevel`), but occupied when a free plug has no parking space left. */
+export function stationLevel(station: Station): Availability {
+  const level = groupLevel(station.points.map((p) => p.stateObj?.state));
+  return level === 'available' && !freeCount(station) ? 'occupied' : level;
+}
 
 /**
  * A site's colour by its share of free points (as `freeShade`) while some of them work; out of order, closed or
@@ -466,7 +508,7 @@ export function siteShade(station: Station): string | undefined {
   const level = stationLevel(station);
   if (level !== 'available' && level !== 'occupied') return undefined;
   const known = station.points.map((p) => availability(p.stateObj?.state)).filter(told);
-  return freeShade(known.filter((a) => a === 'available').length / known.length);
+  return freeShade(freeCount(station) / Math.min(known.length, capacity(station)));
 }
 
 /** The sites to show with their distance: full ones dropped and nearest first when the config asks for it. */
@@ -542,9 +584,16 @@ export function statusSegments(entries: { s: string; lu: number }[] = [], start:
 
 /**
  * The whole site over time: its status as `groupLevel` gives it (free while one point is, occupied while all are
- * taken) and how many of the points with a told status (`told`) were free.
+ * taken) and how many of the points with a told status (`told`) were free. With parking spaces (`spaces`) no more
+ * count as free than cars still fitted, out of no more than the spaces, as `freeCount` does now.
  */
-export function siteSegments(history: HistoryStates, entityIds: string[], start: number, end: number): Segment[] {
+export function siteSegments(
+  history: HistoryStates,
+  entityIds: string[],
+  start: number,
+  end: number,
+  spaces?: number,
+): Segment[] {
   const events = entityIds
     .flatMap((id) => (history[id] ?? []).map((e) => ({ id, t: e.lu * 1000, s: e.s })))
     .sort((a, b) => a.t - b.t);
@@ -556,9 +605,12 @@ export function siteSegments(history: HistoryStates, entityIds: string[], start:
     const states = [...current.values()];
     const all = states.map(availability);
     const known = all.filter(told);
-    const free = known.filter((a) => a === 'available').length;
-    const status = all.some((a) => a !== 'no_data') ? groupLevel(states) : 'no_data';
-    marks.push({ t: e.t, status, free, total: known.length });
+    const occupied = all.filter((a) => a === 'occupied').length;
+    const { free, total } = bySpaces(known.filter((a) => a === 'available').length, occupied, known.length, spaces);
+    const level = all.some((a) => a !== 'no_data') ? groupLevel(states) : 'no_data';
+    // A free plug without a parking space left does not make the site free.
+    const status = level === 'available' && !free ? 'occupied' : level;
+    marks.push({ t: e.t, status, free, total });
   });
   return toSpans(marks, start, end);
 }

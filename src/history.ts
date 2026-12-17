@@ -20,6 +20,7 @@ import {
   weekHours,
   Segment,
   siteSegments,
+  capacity,
   Station,
   statusSegments,
   typicalOccupation,
@@ -85,6 +86,7 @@ export class ChargeSpotHistory extends LitElement {
       ? this.sites.map((s) => ({
           name: titles.get(s.key) ?? siteTitle(s),
           ids: s.points.map((p) => p.entityId),
+          spaces: s.spaces,
           points: Object.fromEntries(s.points.map((p) => [p.entityId, this._pointName(p.entityId, s.points)])),
         }))
       : this.station.points.map((p) => ({ name: this._pointName(p.entityId), ids: [p.entityId] }));
@@ -93,7 +95,7 @@ export class ChargeSpotHistory extends LitElement {
       this._history,
       groups,
       !!this.sites?.length,
-      { start, end },
+      { start, end, spaces: this.station.sites ? undefined : this.station.spaces },
       {
         order: this._order,
         expanded: this._expanded,
@@ -133,7 +135,9 @@ export class ChargeSpotHistory extends LitElement {
     );
     const percent = new Intl.NumberFormat(lang, { style: 'percent' });
     const ids = station.points.map((p) => p.entityId);
-    const site = siteSegments(this._history, ids, start, end);
+    // Several sites (the title's count) fill up one by one: their sum is not capped by spaces, each site's lane is.
+    const site = siteSegments(this._history, ids, start, end, station.sites ? undefined : station.spaces);
+    const total = station.sites ? station.points.length : capacity(station);
     const close = (ev: Event) => (ev.currentTarget as HTMLElement).closest('dialog')!.close();
     const titles = distinctTitles(this.sites ?? []);
     // One timeline with its stats. A site's (`fade`: its point count and gradient id) is a fade, and "occupied"
@@ -265,7 +269,7 @@ export class ChargeSpotHistory extends LitElement {
                 ${
                   station.points.length > 1
                     ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, ids, {
-                        fade: { total: station.points.length, id: 'fade-all' },
+                        fade: { total, id: 'fade-all' },
                         top: true,
                       })
                     : nothing
@@ -281,9 +285,10 @@ export class ChargeSpotHistory extends LitElement {
                             s.points.map((p) => p.entityId),
                             start,
                             end,
+                            s.spaces,
                           ),
                           s.points.map((p) => p.entityId),
-                          { fade: { total: s.points.length, id: `fade-${i}` } },
+                          { fade: { total: capacity(s), id: `fade-${i}` } },
                         ),
                       )
                     : station.points.map(({ entityId, stateObj }) => {
@@ -375,7 +380,7 @@ export class ChargeSpotHistory extends LitElement {
     const day = (d: number) => weekday.format(new Date(2024, 0, 1 + d));
     const label = localize(this.hass, 'card.typical_week');
     const now = new Date();
-    const total = this.station.points.length;
+    const total = this.station.sites ? this.station.points.length : capacity(this.station);
     const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     return html`
       <div class="typical">

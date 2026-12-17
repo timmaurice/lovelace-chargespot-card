@@ -93,7 +93,7 @@
     "trend": "Verloop van vrije punten tonen",
     "just_freed_minutes": "Net vrijgekomen punten markeren (minuten, 0 = nooit)",
     "trend_hours": "Periode voor verloop en geschiedenis (uren)",
-    "point_labels": "Laadpunten een naam geven",
+    "point_labels": "Parkeerplaatsen en laadpunten",
     "distance_from": "Afstand tonen vanaf (zone, persoon of voertuig)",
     "sort_by_distance": "Dichtstbijzijnde locatie eerst",
     "range_entity": "Actieradius van de auto (sensor, grijst locaties buiten bereik uit)",
@@ -117,8 +117,11 @@
       "nearest_free_from": "Dichtstbijzijnde vrije locatie tonen, gemeten vanaf (zone, persoon of voertuig)",
       "entity": "Locatie",
       "name": "Naam",
-      "show_name": "Naam tonen"
+      "show_name": "Naam tonen",
+      "spaces": "Parkeerplaatsen"
     },
-    "free_soon": "Schatten wanneer bezette punten vrijkomen"
+    "free_soon": "Schatten wanneer bezette punten vrijkomen",
+    "spaces": "Parkeerplaatsen",
+    "spaces_helper": "Alleen nodig als stekkers een plek delen"
   }
 }

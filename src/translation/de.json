@@ -93,7 +93,7 @@
     "trend": "Verlauf der freien Punkte anzeigen",
     "just_freed_minutes": "Frisch freie Punkte hervorheben (Minuten, 0 = nie)",
     "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)",
-    "point_labels": "Ladepunkte benennen",
+    "point_labels": "Stellplätze und Ladepunkte",
     "distance_from": "Entfernung anzeigen von (Zone, Person oder Fahrzeug)",
     "sort_by_distance": "Nächsten Standort zuerst",
     "range_entity": "Reichweite des Autos (Sensor, graut Standorte außer Reichweite aus)",
@@ -117,8 +117,11 @@
       "nearest_free_from": "Nächsten freien Standort zeigen, gemessen von (Zone, Person oder Fahrzeug)",
       "entity": "Standort",
       "name": "Name",
-      "show_name": "Name zeigen"
+      "show_name": "Name zeigen",
+      "spaces": "Stellplätze"
     },
-    "free_soon": "Schätzen, wann belegte Punkte frei werden"
+    "free_soon": "Schätzen, wann belegte Punkte frei werden",
+    "spaces": "Stellplätze",
+    "spaces_helper": "Nur nötig, wenn sich Stecker einen Platz teilen"
   }
 }

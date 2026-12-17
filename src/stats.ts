@@ -18,6 +18,8 @@ import {
 export interface StatsGroup {
   name: string;
   ids: string[];
+  /** A site's parking spaces, where set: its share of time full counts by them. */
+  spaces?: number;
   /** Point names for the list of sessions when a row is a site: "Typ 2 · 1" after the site's name. */
   points?: Record<string, string>;
 }
@@ -42,7 +44,7 @@ export function renderStats(
   history: HistoryStates,
   groups: StatsGroup[],
   sites: boolean,
-  period: { start: number; end: number },
+  period: { start: number; end: number; spaces?: number },
   list: {
     order: SessionOrder;
     rankBy: RankBy;
@@ -103,7 +105,7 @@ export function renderStats(
       typical: median(g.ids.flatMap((id) => occupations(history[id]))),
       // A site counts as busy while no point was free, a point while it was occupied.
       share: occupiedStats(
-        sites ? siteSegments(history, g.ids, start, end) : statusSegments(history[g.ids[0]], start, end),
+        sites ? siteSegments(history, g.ids, start, end, g.spaces) : statusSegments(history[g.ids[0]], start, end),
       ).share,
     }))
     // A point without a typical length goes last when sorting by it; ties go by sessions.
@@ -114,7 +116,7 @@ export function renderStats(
   // once, so there it is the average of the sites that have a history.
   const shares = sites
     ? ranking.filter((r) => r.known).map((r) => r.share)
-    : [occupiedStats(siteSegments(history, ids, start, end)).share];
+    : [occupiedStats(siteSegments(history, ids, start, end, period.spaces)).share];
   const full = shares.length ? shares.reduce((sum, share) => sum + share, 0) / shares.length : 0;
   const rankIcons: Record<RankBy, string> = {
     count: 'mdi:car-electric-outline',

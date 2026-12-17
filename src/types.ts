@@ -66,6 +66,8 @@ export interface ChargeSpotCardConfig extends LovelaceCardConfig {
   collapsed?: boolean;
   /** Site names to show instead of the provider's, keyed by the site's address as the card shows it. */
   names?: Record<string, string>;
+  /** Parking spaces of sites where several plugs share one, keyed like `names`: no more points count as free. */
+  spaces?: Record<string, number>;
   /** Own names for single points, keyed by entity id, e.g. "Left"; the plugs move to the second line. */
   labels?: Record<string, string>;
   map_provider?: 'google' | 'apple' | 'waze';

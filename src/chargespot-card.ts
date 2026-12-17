@@ -25,6 +25,7 @@ import {
   distinctTitles,
   freeCount,
   freeLabel,
+  siteFreeLabel,
   typicalOccupation,
   freeShade,
   groupStations,
@@ -38,6 +39,7 @@ import {
   reportedChange,
   slotAverages,
   siteSegments,
+  capacity,
   siteShade,
   siteTitle,
   splitEvseId,
@@ -185,6 +187,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       name: this._config.title || localize(this.hass, 'card.all_sites'),
       address: '',
       points: stations.flatMap((s) => s.points),
+      sites: stations,
     };
   }
 
@@ -215,10 +218,10 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const end = Date.now();
     const start = end - period;
     const ids = station.points.map((p) => p.entityId);
-    const segments = siteSegments(this._history, ids, start, end);
+    const segments = siteSegments(this._history, ids, start, end, station.spaces);
     // Wait for one full slot of history: a lone sliver at the right edge reads as a glitch.
     if (!segments.length || end - segments[0].from < period / TREND_SLOTS) return nothing;
-    const total = station.points.length;
+    const total = capacity(station);
     const lang = this.hass.language;
     const time = new Intl.DateTimeFormat(
       lang,
@@ -545,10 +548,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             title=${localize(this.hass, 'card.show_history')}
             @click=${() => this._openHistory(station)}
           >
-            ${freeLabel(
-              this.hass,
-              station.points.map((p) => p.stateObj?.state),
-            )}
+            ${siteFreeLabel(this.hass, station)}
           </button>
           <div class="address-row">
             ${
@@ -636,10 +636,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             title=${localize(this.hass, 'card.show_history')}
             @click=${() => this._openHistory(station)}
           >
-            ${freeLabel(
-              this.hass,
-              station.points.map((p) => p.stateObj?.state),
-            )}
+            ${siteFreeLabel(this.hass, station)}
           </button>
         </div>
       </div>
@@ -655,10 +652,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const free = freeCount(station);
     const changed = this._justChanged(`site:${station.key}`, String(free));
     const state = [
-      freeLabel(
-        this.hass,
-        station.points.map((p) => p.stateObj?.state),
-      ),
+      siteFreeLabel(this.hass, station),
       distance !== undefined ? this._distance(distance) : '',
       this._far(distance) ? localize(this.hass, 'card.out_of_range') : '',
       station.outdated ? localize(this.hass, 'card.outdated') : '',
@@ -694,10 +688,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
           title=${localize(this.hass, 'card.show_history')}
           @click=${() => this._openHistory(all)}
         >
-          ${freeLabel(
-            this.hass,
-            all.points.map((p) => p.stateObj?.state),
-          )}
+          ${siteFreeLabel(this.hass, all)}
         </button>
       </div>
     `;
@@ -710,7 +701,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const entities = this._config.entities.filter(
       (id) => !this.hass.states[id] || pointMatches(pointState(this.hass, id)!, plugs, min_power),
     );
-    const stations = groupStations(this.hass, entities, this._config.names);
+    const stations = groupStations(this.hass, entities, this._config.names, this._config.spaces);
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
     this._range = this._config.range_entity ? rangeKm(this.hass.states[this._config.range_entity]) : undefined;
     const shown = arrangeStations(stations, origin, this._config);

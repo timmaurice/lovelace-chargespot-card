@@ -120,6 +120,11 @@ const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
 ];
 
 const NAME_SCHEMA = [{ name: 'name', selector: { text: {} } }];
+// Where several plugs share a parking space: how many the site has, no more than its points.
+const spacesField = (site?: Station) => ({
+  name: 'spaces',
+  selector: { number: { min: 1, max: site?.points.length ?? 99, mode: 'box' } },
+});
 
 export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEditor {
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -148,6 +153,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     if (config.just_freed_minutes === undefined || config.just_freed_minutes === 5) delete config.just_freed_minutes;
     if (!config.map_provider || config.map_provider === 'google') delete config.map_provider;
     if (!config.names || !Object.keys(config.names).length) delete config.names;
+    if (!config.spaces || !Object.keys(config.spaces).length) delete config.spaces;
     if (!config.labels || !Object.keys(config.labels).length) delete config.labels;
     if (!config.distance_from) delete config.distance_from;
     if (!config.sort_by_distance || !config.distance_from) delete config.sort_by_distance;
@@ -175,11 +181,20 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
     this._update({ entities: orderBySites(this._config.entities ?? [], order) });
   }
 
-  private _rename(site: Station, name: string): void {
+  /** A site's own name or parking spaces, whichever is given; an empty one drops its entry. */
+  private _editSite(site: Station, changes: { name?: string; spaces?: number }): void {
     const names = { ...this._config.names };
-    if (name) names[site.key] = name;
-    else delete names[site.key];
-    this._update({ names });
+    const counts = { ...this._config.spaces };
+    if ('name' in changes) {
+      if (changes.name) names[site.key] = changes.name;
+      else delete names[site.key];
+    }
+    if ('spaces' in changes) {
+      if (changes.spaces && changes.spaces > 0) {
+        counts[site.key] = Math.min(Math.round(changes.spaces), site.points.length);
+      } else delete counts[site.key];
+    }
+    this._update({ names, spaces: counts });
   }
 
   private _toggleLabels(key: string): void {
@@ -225,7 +240,7 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
                     .schema=${NAME_SCHEMA}
                     .computeLabel=${() => siteLabel(this.hass, site)}
                     @value-changed=${(ev: CustomEvent<{ value: { name?: string } }>) =>
-                      this._rename(site, ev.detail.value.name ?? '')}
+                      this._editSite(site, { name: ev.detail.value.name })}
                   ></ha-form>
                   <button
                     class="labels-toggle"
@@ -244,6 +259,16 @@ export class ChargeSpotCardEditor extends LitElement implements LovelaceCardEdit
         ${
           picked && this._labelsOpen.has(site.key)
             ? html`<div class="points">
+                <ha-form
+                  class="name"
+                  .hass=${this.hass}
+                  .data=${{ spaces: this._config.spaces?.[site.key] }}
+                  .schema=${[spacesField(site)]}
+                  .computeLabel=${() => localize(this.hass, 'editor.spaces')}
+                  .computeHelper=${() => localize(this.hass, 'editor.spaces_helper')}
+                  @value-changed=${(ev: CustomEvent<{ value: { spaces?: number } }>) =>
+                    this._editSite(site, { spaces: ev.detail.value.spaces })}
+                ></ha-form>
                 ${site.points.map(
                   ({ entityId }) =>
                     html`<ha-form
@@ -347,6 +372,8 @@ export class ChargeSpotBadgeEditor extends LitElement {
               },
             },
           ]),
+      // Only for a fixed site: the nearest one changes.
+      ...(this._config.nearest_free_from ? [] : [spacesField(site)]),
       { name: 'name', selector: { text: {} } },
       { name: 'show_name', selector: { boolean: {} } },
     ];
@@ -355,6 +382,8 @@ export class ChargeSpotBadgeEditor extends LitElement {
       .data=${{ show_name: true, ...this._config, entity: site?.points[0].entityId ?? this._config.entity }}
       .schema=${schema}
       .computeLabel=${(s: { name: string }) => localize(this.hass, `editor.badge.${s.name}`)}
+      .computeHelper=${(s: { name: string }) =>
+        s.name === 'spaces' ? localize(this.hass, 'editor.spaces_helper') : undefined}
       @value-changed=${(ev: CustomEvent<{ value: ChargeSpotBadgeConfig }>) => this._changed(ev.detail.value)}
     ></ha-form>`;
   }
@@ -363,6 +392,7 @@ export class ChargeSpotBadgeEditor extends LitElement {
     const config = { ...this._config, ...value };
     if (!config.name) delete config.name;
     if (config.show_name !== false) delete config.show_name;
+    if (!config.spaces || config.nearest_free_from) delete config.spaces;
     if (!config.nearest_free_from) delete config.nearest_free_from;
     else delete config.entity;
     this._config = config;

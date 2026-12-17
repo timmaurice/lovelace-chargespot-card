@@ -93,7 +93,7 @@
     "trend": "Show free-count trend",
     "just_freed_minutes": "Highlight points just freed (minutes, 0 = never)",
     "trend_hours": "Trend and history period (hours)",
-    "point_labels": "Name charging points",
+    "point_labels": "Parking spaces and charging points",
     "distance_from": "Show distance from (zone, person or vehicle)",
     "sort_by_distance": "Nearest site first",
     "range_entity": "Car range (sensor, greys out sites out of range)",
@@ -117,8 +117,11 @@
       "nearest_free_from": "Show the nearest free site, measured from (zone, person or vehicle)",
       "entity": "Site",
       "name": "Name",
-      "show_name": "Show name"
+      "show_name": "Show name",
+      "spaces": "Parking spaces"
     },
-    "free_soon": "Estimate when busy points free up"
+    "free_soon": "Estimate when busy points free up",
+    "spaces": "Parking spaces",
+    "spaces_helper": "Only needed when plugs share a space"
   }
 }

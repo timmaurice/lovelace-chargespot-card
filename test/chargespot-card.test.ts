@@ -237,6 +237,24 @@ describe('siteSegments, weekHours and axisTicks', () => {
     ]);
   });
 
+  it('counts free points no higher than cars still fit where the parking spaces are set', () => {
+    const at = (h: number) => (h * hour) / 1000;
+    // Three plugs, two spaces: one car leaves one plug free, two cars none.
+    const history = {
+      a: [{ s: 'CHARGING', lu: at(0) }],
+      b: [
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'CHARGING', lu: at(1) },
+      ],
+      c: [{ s: 'AVAILABLE', lu: at(0) }],
+    };
+    const segments = siteSegments(history, ['a', 'b', 'c'], 0, 2 * hour, 2);
+    expect(segments.map((s) => [s.from / hour, s.status, s.free, s.total])).toEqual([
+      [0, 'available', 1, 2],
+      [1, 'occupied', 0, 2],
+    ]);
+  });
+
   it('folds spans into weekdays and hours and puts ticks on full hours', () => {
     // 1 January 2026 was a Thursday: row 3 with Monday first.
     const t = (h: number, m = 0) => new Date(2026, 0, 1, h, m).getTime();
@@ -1551,6 +1569,30 @@ describe('ChargeSpotCard', () => {
     expect(changed()).toEqual([]);
   });
 
+  it('counts no more points as free than cars still fit where the parking spaces are set', async () => {
+    // Alexanderplatz: one point free, one charging; with one space the car there takes it.
+    const ALEXANDERPLATZ = 'Alexanderplatz 1, 10178 Berlin';
+    const full = await render({
+      entities: ['sensor.a', 'sensor.b', 'sensor.c'],
+      spaces: { [ALEXANDERPLATZ]: 1 },
+      title_summary: true,
+    });
+    const summary = full.querySelector<HTMLElement>('.station .summary')!;
+    expect(summary.textContent!.trim()).toBe('0 von 1 frei');
+    expect(summary.classList.contains('occupied')).toBe(true);
+    expect(full.querySelector('.navigate')).toBeNull();
+    // The title's count adds the sites up: no space at Alexanderplatz, Bahnhof's one point out of order.
+    expect(full.querySelector('.card-header .summary')?.textContent?.trim()).toBe('0 von 2 frei');
+    // The free plug itself still says so.
+    expect([...full.querySelectorAll('.point .status')].map((e) => e.textContent)).toContain('Frei');
+    // Room for two: the free point counts again.
+    const room = await render({ entities: ['sensor.a', 'sensor.b'], spaces: { [ALEXANDERPLATZ]: 2 } });
+    expect(room.querySelector('.station .summary')?.textContent?.trim()).toBe('1 von 2 frei');
+    // More spaces than plugs: the count is out of the plugs, as in the history.
+    const many = await render({ entities: ['sensor.a', 'sensor.b'], spaces: { [ALEXANDERPLATZ]: 5 } });
+    expect(many.querySelector('.station .summary')?.textContent?.trim()).toBe('1 von 2 frei');
+  });
+
   it('leaves out points that do not fit the plug and power filter, and says so when none fits', async () => {
     const root = await render({ entities: ['sensor.a', 'sensor.b'], plugs: ['CCS'] });
     expect(root.querySelectorAll('.point')).toHaveLength(1);
@@ -1968,11 +2010,18 @@ describe('ChargeSpotCardEditor', () => {
   it('keys a site name by the site, so two sites with the same name stay apart, and drops it when cleared', () => {
     const [alex] = knownSites(hass);
     const { editor, config } = editorFor(['sensor.a']);
-    editor._rename(alex, 'Office');
+    editor._editSite(alex, { name: 'Office' });
     expect(config()).toMatchObject({ names: { [site]: 'Office' } });
     expect(groupStations(hass, ['sensor.a'], { [site]: 'Office' })[0].name).toBe('Office');
-    editor._rename(alex, '');
+    // Its parking spaces, keyed the same way.
+    // No more spaces than the site has points: Alexanderplatz has two.
+    editor._editSite(alex, { spaces: 17 });
+    expect(config()).toMatchObject({ names: { [site]: 'Office' }, spaces: { [site]: 2 } });
+    editor._editSite(alex, { name: '' });
     expect(config()).not.toHaveProperty('names');
+    expect(config()).toMatchObject({ spaces: { [site]: 2 } });
+    editor._editSite(alex, { spaces: undefined });
+    expect(config()).not.toHaveProperty('spaces');
   });
 
   it('writes point labels and drops cleared ones without touching others', () => {
@@ -2015,6 +2064,8 @@ describe('ChargeSpotBadge', () => {
     const root = await badge({});
     expect(text(root)).toBe('Alexanderplatz Berlin 1 von 2 frei');
     expect(root.querySelector('.badge')!.classList.contains('available')).toBe(true);
+    // One parking space, taken by the car at the other plug: none free.
+    expect(text(await badge({ spaces: 1 }))).toBe('Alexanderplatz Berlin 0 von 1 frei');
     // Half free: the icon is mostly yellow, like the card's bars.
     expect(root.querySelector('.badge')!.getAttribute('style')).toContain('var(--cs-occupied) 66.7%');
   });
@@ -2067,7 +2118,9 @@ describe('ChargeSpotBadgeEditor', () => {
       new CustomEvent('value-changed', { detail: { value: { entity: 'sensor.a', name: '', show_name: true } } }),
     );
     expect(config).toEqual({ type: 'custom:chargespot-badge', entity: 'sensor.a' });
-    // Measuring from a place replaces the fixed site.
+    form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { entity: 'sensor.a', spaces: 1 } } }));
+    expect(config).toEqual({ type: 'custom:chargespot-badge', entity: 'sensor.a', spaces: 1 });
+    // Measuring from a place replaces the fixed site, and its spaces with it.
     form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { nearest_free_from: 'zone.home' } } }));
     expect(config).toEqual({ type: 'custom:chargespot-badge', nearest_free_from: 'zone.home' });
     await editor.updateComplete;

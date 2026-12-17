@@ -6,7 +6,7 @@ import {
   arrangeStations,
   formatDistance,
   freeCount,
-  freeLabel,
+  siteFreeLabel,
   groupStations,
   knownSites,
   positionOf,
@@ -29,6 +29,8 @@ export interface ChargeSpotBadgeConfig {
   nearest_free_from?: string;
   name?: string;
   show_name?: boolean;
+  /** Parking spaces of the site where several plugs share one, as the card's `spaces`; not with `nearest_free_from`. */
+  spaces?: number;
 }
 
 /** A dashboard badge with the free count of one site, e.g. "Office · 1 of 2 free". */
@@ -63,9 +65,9 @@ export class ChargeSpotBadge extends LitElement {
         (s) => (!origin || s.distance !== undefined) && freeCount(s.station) > 0,
       );
     }
-    return {
-      station: sites.find((s) => s.points.some((p) => p.entityId === entity)) ?? groupStations(this.hass, [entity])[0],
-    };
+    const station =
+      sites.find((s) => s.points.some((p) => p.entityId === entity)) ?? groupStations(this.hass, [entity])[0];
+    return { station: this._config.spaces ? { ...station, spaces: this._config.spaces } : station };
   }
 
   protected render(): TemplateResult | typeof nothing {
@@ -107,12 +109,7 @@ export class ChargeSpotBadge extends LitElement {
         <ha-icon .icon=${'mdi:ev-station'}></ha-icon>
         <span class="info">
           ${showName ? html`<span class="label">${this._config.name || siteTitle(site)}</span>` : nothing}
-          <span class="content"
-            >${freeLabel(
-              this.hass,
-              site.points.map((p) => p.stateObj?.state),
-            )}${away}</span
-          >
+          <span class="content">${siteFreeLabel(this.hass, site)}${away}</span>
         </span>
       </div>
     `;
@@ -138,7 +135,8 @@ export class ChargeSpotBadge extends LitElement {
     if (!this._dialog) return;
     this._dialog.hass = this.hass;
     const key = this._dialog.station.key;
-    const station = knownSites(this.hass).find((s) => s.key === key);
+    const own = this._site()?.station;
+    const station = own?.key === key ? own : knownSites(this.hass).find((s) => s.key === key);
     if (station) this._dialog.station = station;
   }
 

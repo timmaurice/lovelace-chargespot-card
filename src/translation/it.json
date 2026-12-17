@@ -93,7 +93,7 @@
     "trend": "Mostra l'andamento dei punti liberi",
     "just_freed_minutes": "Evidenzia i punti appena liberati (minuti, 0 = mai)",
     "trend_hours": "Periodo di andamento e cronologia (ore)",
-    "point_labels": "Dai un nome ai punti di ricarica",
+    "point_labels": "Posti auto e punti di ricarica",
     "distance_from": "Mostra la distanza da (zona, persona o veicolo)",
     "sort_by_distance": "Sito più vicino per primo",
     "range_entity": "Autonomia dell'auto (sensore, attenua i siti fuori autonomia)",
@@ -117,8 +117,11 @@
       "nearest_free_from": "Mostra il sito libero più vicino, misurato da (zona, persona o veicolo)",
       "entity": "Sito",
       "name": "Nome",
-      "show_name": "Mostra nome"
+      "show_name": "Mostra nome",
+      "spaces": "Posti auto"
     },
-    "free_soon": "Stimare quando si liberano i punti occupati"
+    "free_soon": "Stimare quando si liberano i punti occupati",
+    "spaces": "Posti auto",
+    "spaces_helper": "Solo se più prese condividono un posto"
   }
 }
