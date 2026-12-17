@@ -207,51 +207,7 @@ export function renderStats(
         }
       </div>
 
-      ${
-        dayList.length > 1
-          ? html`<h3>${t('by_day')}</h3>
-              <svg
-                class="per-day"
-                viewBox="0 0 ${dayList.length * 10} 40"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label=${t('by_day')}
-              >
-                ${perDayCounts.map(
-                  (count, i) =>
-                    svg`<rect x=${i * 10 + 1} y=${40 - (count / busiestDay) * 38} width="8" height=${Math.max((count / busiestDay) * 38, 0.5)}
-                      data-tip=${`${date.format(dayList[i])}: ${localize(hass, count === 1 ? 'card.sessions_one' : 'card.sessions', { count })}`}></rect>`,
-                )}
-              </svg>
-              <div class="day-labels">${dayList.map((d) => html`<span>${weekday.format(d)}</span>`)}</div>`
-          : nothing
-      }
-
-      <h3>${t('by_length')} <small>${t('finished', { count: lengths.length })}</small></h3>
-      <div class="bars">
-        ${groupsByLength.map(
-          (count, i) => html`
-            <span class="bar-label">${range(i)}</span>
-            <span class="bar"><span style="width: ${(count / most) * 100}%"></span></span>
-            <span class="bar-value"
-              >${count}${lengths.length ? html` <small>(${percent.format(count / lengths.length)})</small>` : nothing}</span
-            >
-          `,
-        )}
-      </div>
-
-      <h3>${t('by_hour')}</h3>
-      <svg class="arrivals" viewBox="0 0 240 60" preserveAspectRatio="none" role="img" aria-label=${t('by_hour')}>
-        ${arrivals.map(
-          (count, h) =>
-            svg`<rect x=${h * 10 + 1} y=${60 - (count / busiest) * 58} width="8" height=${Math.max((count / busiest) * 58, 0.5)}
-              data-tip=${t('arrivals', { hour: at(h), count })}></rect>`,
-        )}
-      </svg>
-      <div class="axis cells">
-        ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
-      </div>
-
+      <!-- When it is free first, then what explains it, then the background. -->
       ${
         toldHours.length
           ? html`<h3>${t(ids.length > 1 ? 'full_by_hour' : 'occupied_by_hour')}</h3>
@@ -290,7 +246,51 @@ export function renderStats(
               </div>`
           : nothing
       }
+
+      <h3>${t('by_hour')}</h3>
+      <svg class="arrivals" viewBox="0 0 240 60" preserveAspectRatio="none" role="img" aria-label=${t('by_hour')}>
+        ${arrivals.map(
+          (count, h) =>
+            svg`<rect x=${h * 10 + 1} y=${60 - (count / busiest) * 58} width="8" height=${Math.max((count / busiest) * 58, 0.5)}
+              data-tip=${t('arrivals', { hour: at(h), count })}></rect>`,
+        )}
+      </svg>
+      <div class="axis cells">
+        ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
+      </div>
       ${refill !== undefined ? html`<div class="stats-note">${t('refill', { duration: formatDuration(refill, lang) })}</div>` : nothing}
+      ${
+        dayList.length > 1
+          ? html`<h3>${t('by_day')}</h3>
+              <svg
+                class="per-day"
+                viewBox="0 0 ${dayList.length * 10} 40"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label=${t('by_day')}
+              >
+                ${perDayCounts.map(
+                  (count, i) =>
+                    svg`<rect x=${i * 10 + 1} y=${40 - (count / busiestDay) * 38} width="8" height=${Math.max((count / busiestDay) * 38, 0.5)}
+                      data-tip=${`${date.format(dayList[i])}: ${localize(hass, count === 1 ? 'card.sessions_one' : 'card.sessions', { count })}`}></rect>`,
+                )}
+              </svg>
+              <div class="day-labels">${dayList.map((d) => html`<span>${weekday.format(d)}</span>`)}</div>`
+          : nothing
+      }
+
+      <h3>${t('by_length')} <small>${t('finished', { count: lengths.length })}</small></h3>
+      <div class="bars">
+        ${groupsByLength.map(
+          (count, i) => html`
+            <span class="bar-label">${range(i)}</span>
+            <span class="bar"><span style="width: ${(count / most) * 100}%"></span></span>
+            <span class="bar-value"
+              >${count}${lengths.length ? html` <small>(${percent.format(count / lengths.length)})</small>` : nothing}</span
+            >
+          `,
+        )}
+      </div>
 
       <div class="ranking">
         <h3 class="rank-head">${t(sites ? 'by_site' : 'by_point')}</h3>
