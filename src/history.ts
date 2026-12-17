@@ -13,7 +13,7 @@ import {
   freeShade,
   freeShareSlots,
   occupiedStats,
-  sessionCount,
+  sessions,
   queryHistory,
   siteTitle,
   splitEvseId,
@@ -24,6 +24,7 @@ import {
   statusSegments,
   typicalOccupation,
 } from './utils';
+import { Expandable, RankBy, renderStats, SessionOrder, StatsGroup } from './stats';
 import historyStyles from './styles/history.styles.scss';
 
 /** Slots of the whole site's faded timeline: half an hour over a day, two hours over a week. */
@@ -42,6 +43,11 @@ export class ChargeSpotHistory extends LitElement {
   /** The card's sites when its summary opened the dialog: `station` then holds all their points. */
   @property({ attribute: false }) public sites?: Station[];
   @state() private _hours = 24;
+  /** The statistics tab: the week's sessions instead of the timelines. */
+  @state() private _stats = false;
+  @state() private _order: SessionOrder = 'latest';
+  @state() private _rankBy: RankBy = 'count';
+  @state() private _expanded = new Set<Expandable>();
   @state() private _history: HistoryStates = {};
   private _fetches = 0;
 
@@ -50,8 +56,10 @@ export class ChargeSpotHistory extends LitElement {
     this._load(24);
   }
 
-  private async _load(hours: number): Promise<void> {
+  private async _load(hours: number, stats = false): Promise<void> {
     this._hours = hours;
+    this._stats = stats;
+    this._expanded = new Set();
     this._history = {};
     const fetch = ++this._fetches;
     try {
@@ -64,6 +72,44 @@ export class ChargeSpotHistory extends LitElement {
     } catch {
       // Without history the dialog shows the points without lanes.
     }
+  }
+
+  private _renderStats(start: number, end: number): TemplateResult | typeof nothing {
+    // Before the week's history arrives there is nothing to count yet.
+    if (!Object.keys(this._history).length) return nothing;
+    const titles = distinctTitles(this.sites ?? []);
+    const groups: StatsGroup[] = this.sites?.length
+      ? this.sites.map((s) => ({
+          name: titles.get(s.key) ?? siteTitle(s),
+          ids: s.points.map((p) => p.entityId),
+          points: Object.fromEntries(s.points.map((p) => [p.entityId, this._pointName(p.entityId, s.points)])),
+        }))
+      : this.station.points.map((p) => ({ name: this._pointName(p.entityId), ids: [p.entityId] }));
+    return renderStats(
+      this.hass,
+      this._history,
+      groups,
+      !!this.sites?.length,
+      { start, end },
+      {
+        order: this._order,
+        expanded: this._expanded,
+        rankBy: this._rankBy,
+        onOrder: (order) => (this._order = order),
+        onRankBy: (by) => (this._rankBy = by),
+        onExpand: (section) => (this._expanded = new Set([...this._expanded, section])),
+      },
+    );
+  }
+
+  /** A point's name with the end of its EVSE ID that tells it apart: "1" or, where pillars repeat, "E903075*1". */
+  private _pointName(entityId: string, points = this.station.points): string {
+    const stateObj = this.hass.states[entityId];
+    const id = evseId(this.hass, entityId, stateObj);
+    const siblings = points.map((p) => evseId(this.hass, p.entityId, p.stateObj)).filter((e): e is string => !!e);
+    const name =
+      this.labels[entityId] ?? (stateObj ? describePoint(stateObj, this.hass.language, this.hass).label : entityId);
+    return [name, id && splitEvseId(id, siblings)[1]].filter(Boolean).join(' · ');
   }
 
   protected render(): TemplateResult | typeof nothing {
@@ -101,7 +147,7 @@ export class ChargeSpotHistory extends LitElement {
       const { total, longest, share } = occupiedStats(segments);
       const whole = !!fade;
       // Charging sessions in the period (one already on at its start too); for a site how long one usually lasts.
-      const count = ids.reduce((sum, id) => sum + sessionCount(this._history[id]), 0);
+      const count = ids.reduce((sum, id) => sum + sessions(this._history[id]).length, 0);
       const typical = whole ? typicalOccupation(this._history, ids) : undefined;
       return html`
         <div class="lane ${top ? 'whole' : ''}">
@@ -184,68 +230,83 @@ export class ChargeSpotHistory extends LitElement {
       >
         <div class="tip" hidden></div>
         <div class="dialog-head">
-          <span class="dialog-title">${this.heading ?? siteTitle(station)}</span>
+          <span class="dialog-title" title=${this.heading ?? siteTitle(station)}
+            >${this.heading ?? siteTitle(station)}</span
+          >
           ${[24, 168].map(
             (hours) =>
-              html`<button class="period ${hours === this._hours ? 'active' : ''}" @click=${() => this._load(hours)}>
+              html`<button
+                class="period ${!this._stats && hours === this._hours ? 'active' : ''}"
+                @click=${() => this._load(hours)}
+              >
                 ${localize(this.hass, hours === 24 ? 'card.period_day' : 'card.period_week')}
               </button>`,
           )}
+          <button
+            class="period stats-tab ${this._stats ? 'active' : ''}"
+            title=${localize(this.hass, 'card.stats.tab')}
+            aria-label=${localize(this.hass, 'card.stats.tab')}
+            aria-pressed=${this._stats}
+            @click=${() => this._load(168, true)}
+          >
+            <ha-icon .icon=${'mdi:chart-box-outline'}></ha-icon>
+          </button>
           <button class="close" aria-label=${localize(this.hass, 'card.close')} @click=${close}>
             <ha-icon .icon=${'mdi:close'}></ha-icon>
           </button>
         </div>
         ${
-          station.points.length > 1
-            ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, ids, {
-                fade: { total: station.points.length, id: 'fade-all' },
-                top: true,
-              })
-            : nothing
+          this._stats
+            ? this._renderStats(start, end)
+            : html`
+                ${
+                  station.points.length > 1
+                    ? lane(localize(this.hass, this.sites?.length ? 'card.all_sites' : 'card.whole_site'), site, ids, {
+                        fade: { total: station.points.length, id: 'fade-all' },
+                        top: true,
+                      })
+                    : nothing
+                }
+                ${
+                  this.sites?.length
+                    ? // Several sites (the card's summary): one faded lane per site instead of every point.
+                      this.sites.map((s, i) =>
+                        lane(
+                          titles.get(s.key) ?? siteTitle(s),
+                          siteSegments(
+                            this._history,
+                            s.points.map((p) => p.entityId),
+                            start,
+                            end,
+                          ),
+                          s.points.map((p) => p.entityId),
+                          { fade: { total: s.points.length, id: `fade-${i}` } },
+                        ),
+                      )
+                    : station.points.map(({ entityId, stateObj }) => {
+                        return lane(
+                          this._pointName(entityId),
+                          statusSegments(this._history[entityId], start, end),
+                          [entityId],
+                          { now: availability(stateObj?.state) },
+                        );
+                      })
+                }
+                <div class="axis">
+                  ${axisTicks(start, end, week ? 24 : 6)
+                    // Leave room for "now" at the end and keep the first label inside the dialog.
+                    .filter((t) => t - start > period * 0.04 && t - start < period * 0.9)
+                    .map(
+                      (t) =>
+                        html`<span class="tick" style="left: ${((t - start) / period) * 100}%"
+                          >${tickLabel.format(t)}</span
+                        >`,
+                    )}
+                  <span class="now">${localize(this.hass, 'card.now')}</span>
+                </div>
+                ${week && site.length ? this._typicalWeek(site, lang, percent) : nothing}
+              `
         }
-        ${
-          this.sites?.length
-            ? // Several sites (the card's summary): one faded lane per site instead of every point.
-              this.sites.map((s, i) =>
-                lane(
-                  titles.get(s.key) ?? siteTitle(s),
-                  siteSegments(
-                    this._history,
-                    s.points.map((p) => p.entityId),
-                    start,
-                    end,
-                  ),
-                  s.points.map((p) => p.entityId),
-                  { fade: { total: s.points.length, id: `fade-${i}` } },
-                ),
-              )
-            : station.points.map(({ entityId, stateObj }) => {
-                const id = evseId(this.hass, entityId, stateObj);
-                const siblings = station.points
-                  .map((p) => evseId(this.hass, p.entityId, p.stateObj))
-                  .filter((evse): evse is string => !!evse);
-                const name =
-                  this.labels[entityId] ?? (stateObj ? describePoint(stateObj, lang, this.hass).label : entityId);
-                // The end of the EVSE ID that tells the point apart, "1" or, where pillars repeat numbers, "E903075*1".
-                return lane(
-                  [name, id && splitEvseId(id, siblings)[1]].filter(Boolean).join(' · '),
-                  statusSegments(this._history[entityId], start, end),
-                  [entityId],
-                  { now: availability(stateObj?.state) },
-                );
-              })
-        }
-        <div class="axis">
-          ${axisTicks(start, end, week ? 24 : 6)
-            // Leave room for "now" at the end and keep the first label inside the dialog.
-            .filter((t) => t - start > period * 0.04 && t - start < period * 0.9)
-            .map(
-              (t) =>
-                html`<span class="tick" style="left: ${((t - start) / period) * 100}%">${tickLabel.format(t)}</span>`,
-            )}
-          <span class="now">${localize(this.hass, 'card.now')}</span>
-        </div>
-        ${week && site.length ? this._typicalWeek(site, lang, percent) : nothing}
       </dialog>
     `;
   }

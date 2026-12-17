@@ -35,7 +35,9 @@ import {
   siteSegments,
   weekHours,
   occupations,
-  sessionCount,
+  sessions,
+  lengthGroups,
+  median,
   typicalOccupation,
   axisTicks,
   operatorName,
@@ -282,11 +284,11 @@ describe('formatClock', () => {
   });
 });
 
-describe('sessionCount', () => {
-  it('counts every occupation in the history: finished, going on, or already on at its start', () => {
+describe('sessions', () => {
+  it('finds every occupation in the history: finished, going on, or already on at its start', () => {
     const at = (min: number) => min * 60;
     expect(
-      sessionCount([
+      sessions([
         { s: 'CHARGING', lu: at(0) },
         { s: 'AVAILABLE', lu: at(10) },
         { s: 'CHARGING', lu: at(20) },
@@ -295,8 +297,18 @@ describe('sessionCount', () => {
         { s: 'AVAILABLE', lu: at(60) },
         { s: 'CHARGING', lu: at(70) },
       ]),
-    ).toBe(3);
-    expect(sessionCount()).toBe(0);
+    ).toEqual([{ end: 600_000 }, { start: 1_200_000, end: 3_600_000 }, { start: 4_200_000 }]);
+    expect(sessions()).toEqual([]);
+  });
+
+  it('groups lengths from under 15 minutes to over 4 hours, and takes their median', () => {
+    const min = 60_000;
+    expect(lengthGroups([5 * min, 15 * min, 29 * min, 45 * min, 90 * min, 3 * hour, 4 * hour, 9 * hour])).toEqual([
+      1, 2, 1, 1, 1, 2,
+    ]);
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 3, 2])).toBe(2.5);
+    expect(median([])).toBeUndefined();
   });
 });
 
@@ -1652,6 +1664,84 @@ describe('ChargeSpotCard', () => {
     expect(history.shadowRoot!.querySelector('.dialog-title')?.textContent).toBe('Alexanderplatz Berlin');
     // The header's fold button is not the trend's: the site stays as it was.
     expect(root.querySelector('.header')?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('counts the sessions of a site in its stats tab: by length, by hour, by point and as a list', async () => {
+    const min = 60_000;
+    const at = (ms: number) => (now - ms) / 1000;
+    const week = {
+      // Two finished sessions of 30 and 10 minutes.
+      'sensor.a': [
+        { s: 'AVAILABLE', lu: at(24 * hour) },
+        { s: 'CHARGING', lu: at(10 * hour) },
+        { s: 'AVAILABLE', lu: at(10 * hour - 30 * min) },
+        { s: 'CHARGING', lu: at(5 * hour) },
+        { s: 'AVAILABLE', lu: at(5 * hour - 10 * min) },
+      ],
+      // One already on when the history begins (lasting at least 4 h), one still on for 2 h.
+      'sensor.b': [
+        { s: 'CHARGING', lu: at(24 * hour) },
+        { s: 'AVAILABLE', lu: at(20 * hour) },
+        { s: 'CHARGING', lu: at(2 * hour) },
+      ],
+    };
+    const root = await render({ entities: ['sensor.a', 'sensor.b', 'sensor.c'], title_summary: true });
+    const card = root.host as ChargeSpotCard;
+    card.hass = { ...hass, callWS: async <T>() => week as T };
+    const open = async (button: string) => {
+      root.querySelector<HTMLButtonElement>(button)!.click();
+      await card.updateComplete;
+      const dialog = root.querySelector('chargespot-history') as LitElement;
+      await dialog.updateComplete;
+      dialog.shadowRoot!.querySelectorAll<HTMLButtonElement>('.period')[2].click();
+      await new Promise((resolve) => setTimeout(resolve));
+      await dialog.updateComplete;
+      return dialog.shadowRoot!;
+    };
+    const texts = (dialog: ShadowRoot, selector: string) =>
+      [...dialog.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+
+    const site = await open('.station .summary');
+    expect(site.querySelector('.dialog-head .period.active')?.getAttribute('aria-label')).toBe('Statistik');
+    // Both points ran into each other never: the site was never full.
+    expect(texts(site, '.figure .value')).toEqual(['4', '20 Min.', '30 Min.', '0 %']);
+    // The history begins a day ago, not a week: from when, and the sessions a day.
+    expect(texts(site, '.stats-period')[0]).toMatch(/^seit .+ · Ø 4 pro Tag$/);
+    expect(texts(site, '.bar-value')).toEqual(['1 (50 %)', '0 (0 %)', '1 (50 %)', '0 (0 %)', '0 (0 %)', '0 (0 %)']);
+    expect(site.querySelectorAll('.arrivals rect[data-tip]')).toHaveLength(24);
+    expect(texts(site, 'h3')).toContain('Nach Ladepunkt');
+    expect(site.querySelectorAll('.rank-name')).toHaveLength(2);
+    // Sorted by typical length, the point without one goes last; the bars follow the sort.
+    site.querySelector<HTMLButtonElement>('[aria-label="Nach typischer Dauer sortieren"]')!.click();
+    await (root.querySelector('chargespot-history') as LitElement).updateComplete;
+    const rows = texts(site, '.rank-stats');
+    expect(rows[0]).toContain('20 Min.');
+    expect(rows[1]).toContain('–');
+    expect([...site.querySelectorAll<HTMLElement>('.ranking .bar span')].map((b) => b.style.width)).toEqual([
+      '100%',
+      '0%',
+    ]);
+    // Latest first, the one already on when the history begins last.
+    expect(texts(site, '.session-length')).toEqual(['2:00 h läuft', '10 Min.', '30 Min.', '≥ 4:00 h']);
+    expect(texts(site, '.session-when')[3]).toBe('schon vorher');
+    // Longest first: the one already on, then the one going on, then the finished ones.
+    site.querySelectorAll('.list-head')[1].querySelectorAll<HTMLButtonElement>('.period')[1].click();
+    await (root.querySelector('chargespot-history') as LitElement).updateComplete;
+    expect(texts(site, '.session-length')).toEqual(['≥ 4:00 h', '2:00 h läuft', '30 Min.', '10 Min.']);
+    site.querySelector<HTMLButtonElement>('.close')!.click();
+    await card.updateComplete;
+
+    // From the title's chip: a row per site.
+    const sites = await open('.card-header .summary');
+    expect(texts(sites, 'h3')).toContain('Nach Standort');
+    expect(texts(sites, '.rank-name')).toEqual(['Alexanderplatz Berlin', 'Bahnhof']);
+    // Across sites, how often a site was full on average; Bahnhof without a history does not count.
+    expect(texts(sites, '.figure .value')[3]).toBe('Ø 0 %');
+    expect(sites.querySelectorAll('.figure')[3].getAttribute('data-tip')).toMatch(
+      /^Ein Standort war im Schnitt 0\s% der Zeit voll\.$/,
+    );
+    // Across sites the list names the point too.
+    expect(texts(sites, '.session-name').every((name) => name.startsWith('Alexanderplatz Berlin · '))).toBe(true);
   });
 
   it("opens the history from the site's count too, with the trend switched off", async () => {

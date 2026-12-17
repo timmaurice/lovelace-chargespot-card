@@ -645,39 +645,55 @@ export function weekHours(segments: Segment[]): ({ free: number; full: number } 
 }
 
 /**
- * How long a point's finished occupations lasted, in ms: from occupied to the next told status that is not.
- * One already going on when the history starts is left out, as its start is unknown.
+ * A charging session in a point's history: `start` is missing when it was already on at the first entry, `end` while
+ * it goes on. No data in between does not split one.
  */
-export function occupations(entries: { s: string; lu: number }[] = []): number[] {
-  const lengths: number[] = [];
-  let from: number | undefined;
+export interface Session {
+  start?: number;
+  end?: number;
+}
+
+/** The point's charging sessions in its history, oldest first. */
+export function sessions(entries: { s: string; lu: number }[] = []): Session[] {
+  const found: Session[] = [];
+  let open: Session | undefined;
   entries.forEach((e, i) => {
     const status = availability(e.s);
     if (!told(status)) return;
-    if (status === 'occupied') from ??= i ? e.lu * 1000 : -1;
-    else {
-      if (from !== undefined && from >= 0) lengths.push(e.lu * 1000 - from);
-      from = undefined;
-    }
+    if (status !== 'occupied') {
+      if (open) open.end = e.lu * 1000;
+      open = undefined;
+    } else if (!open) found.push((open = i ? { start: e.lu * 1000 } : {}));
   });
-  return lengths;
+  return found;
 }
 
-/**
- * How many occupations a point's history holds: finished, still going on, or already on when it starts (a car that
- * charged in the period, its start unknown). No data in between does not split one.
- */
-export function sessionCount(entries: { s: string; lu: number }[] = []): number {
-  let count = 0;
-  let busy = false;
-  for (const e of entries) {
-    const status = availability(e.s);
-    if (!told(status)) continue;
-    const occupied = status === 'occupied';
-    if (occupied && !busy) count++;
-    busy = occupied;
+/** How long the point's finished sessions with a known start lasted, in ms. */
+export function occupations(entries: { s: string; lu: number }[] = []): number[] {
+  return sessions(entries)
+    .filter((s) => s.start !== undefined && s.end !== undefined)
+    .map((s) => s.end! - s.start!);
+}
+
+/** The median of some lengths, undefined without any. */
+export function median(values: number[]): number | undefined {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length / 2;
+  if (!sorted.length) return undefined;
+  return Number.isInteger(mid) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[Math.floor(mid)];
+}
+
+/** Upper bounds of the session-length groups in minutes; the last group holds everything longer. */
+export const LENGTH_GROUPS = [15, 30, 60, 120, 240];
+
+/** How many of the lengths (ms) fall into each group of `LENGTH_GROUPS`, plus one group above the last bound. */
+export function lengthGroups(lengths: number[]): number[] {
+  const counts = Array(LENGTH_GROUPS.length + 1).fill(0);
+  for (const ms of lengths) {
+    const i = LENGTH_GROUPS.findIndex((max) => ms < max * 60_000);
+    counts[i === -1 ? LENGTH_GROUPS.length : i]++;
   }
-  return count;
+  return counts;
 }
 
 /** The fewest finished occupations at a site for an estimate of how long one lasts. */
@@ -688,11 +704,9 @@ export function typicalOccupation(
   history: HistoryStates,
   entityIds: string[],
 ): { median: number; count: number } | undefined {
-  const lengths = entityIds.flatMap((id) => occupations(history[id])).sort((a, b) => a - b);
+  const lengths = entityIds.flatMap((id) => occupations(history[id]));
   if (lengths.length < MIN_OCCUPATIONS) return undefined;
-  const mid = lengths.length / 2;
-  const median = Number.isInteger(mid) ? (lengths[mid - 1] + lengths[mid]) / 2 : lengths[Math.floor(mid)];
-  return { median, count: lengths.length };
+  return { median: median(lengths)!, count: lengths.length };
 }
 
 /** Full hours (local time) after `start` and up to `end` whose hour is a multiple of `step`: the axis ticks. */

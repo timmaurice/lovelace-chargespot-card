@@ -9,12 +9,51 @@
 
 A custom Lovelace card for Home Assistant that shows the live availability of public EV charging points, grouped by site, so you see at a glance where you can plug in. It reads seven charging integrations, from chargecloud, EnBW Charging Stations and Public EV Chargers in Germany to ich-tanke-strom.ch in Switzerland, ladestellen.at in Austria and ChargePoint in North America: see [Supported integrations](#supported-integrations).
 
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="The card: sites with their points, bars and free counts" width="420" />
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week.png" alt="History dialog with the typical week" width="400" />
-
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-compact.png" alt="Compact layout" width="320" />
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile.png" alt="Tile layout" width="320" />
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badges" width="320" />
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="List layout" width="400" /><br />
+      <b>List</b><br />
+      <sub>Sites with their points, plugs, power and free counts; bars of the last 24 hours</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history.png" alt="History dialog over 24 hours" width="400" /><br />
+      <b>History</b><br />
+      <sub>The whole site and every point over 24 hours or 7 days</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week.png" alt="History dialog with the typical week" width="400" /><br />
+      <b>Typical week</b><br />
+      <sub>How many points are usually free on each weekday and hour</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-stats.png" alt="History dialog's stats tab" width="400" /><br />
+      <b>Stats</b><br />
+      <sub>The last 7 days' charging sessions by length, arrival hour and point</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-compact.png" alt="Compact layout" width="400" /><br />
+      <b>Compact</b><br />
+      <sub>One row per site: name, bars and free count</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile.png" alt="Tile layout" width="400" /><br />
+      <b>Tiles</b><br />
+      <sub>One tile per site, like Home Assistant's tile card</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badges" width="640" /><br />
+      <b>Badges</b><br />
+      <sub>"3 of 10 free" at the top of a dashboard</sub>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
@@ -31,6 +70,7 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 - **Bars per site:** the average free points over the last 24 hours, or up to 7 days.
 - **History dialog:** a tap on the bars or the count shows the whole site and every point over 24 hours or 7 days.
 - **Typical week:** a heatmap of how many points are usually free on each weekday and hour, with the current hour framed.
+- **Stats:** the dialog's third tab (chart icon) counts the last 7 days' charging sessions: how many (and how many a day), how long they usually take, how much of the time the site was full, grouped by length, when cars arrive by hour, which points (or sites) are used most, and every session as a list, latest or longest first.
 
 **Finding the right charger**
 
@@ -48,10 +88,9 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 <details>
 <summary><b>How the colours and the history work</b></summary>
 
-<img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history.png" alt="History dialog over 24 hours" width="400" />
-
 - A site's colour comes from its share of free points right now (counts, title chip, tile and badge icons) or over a slot of time (bars, the dialog's site timeline, the typical week). Out of order and closed sites keep red and grey. Points whose status the provider does not tell (unknown, no data) are left out of the share; a site where no point tells one says "status unknown" (Fastned sends EnBW none).
 - The dialog's site timeline fades between half-hour averages (two hours over 7 days); each point below has its own timeline with its current status as a dot. The stats use icons and short times to stay on one line: how long and which share of the time a point was occupied (a site: full), its longest occupation, the charging sessions in the period (one already under way when it starts included) and, for a site, how long one usually takes (the median); hover or tap a piece for the whole sentence. Hover or tap a stretch for its status, length and time. A tap on the title's summary chip opens all shown sites together, one timeline per site.
+- Where the recorder holds less than the 7 days (a site added since, a young installation), the tab says since when. Across several sites the list names the point after the site, and the share of time full is the sites' average, marked "Ø" (all of them are rarely full at once). The stats tab finds a charging session wherever a point turns occupied and ends where it turns free again; a gap without data does not split one. Its length groups and typical length count only finished sessions with a known start; one already on when the history begins shows as "already on" with "≥" its length so far, one still on as "charging". The ranking lists points (or sites) with their sessions, typical length and share of time occupied (for sites: the share of time no point was free), sorted by any of the three with the buttons beside its heading, the bars showing that value; the ranking and the list show their first 10 and 20 rows until "show all".
 - The typical week colours each weekday and hour by the average share of free points; hover a cell for the average and how often the site was full. The recorder keeps 10 days by default, so each cell rests on one or two days.
 - A restart of Home Assistant or the integration leaves no gap: up to an hour without data is filled with the status from before.
 - Points that change status while you look flash briefly in their new colour (off with reduced motion).

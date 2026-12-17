@@ -1,0 +1,255 @@
+import { TemplateResult, html, svg, nothing } from 'lit';
+import { localize } from './localize';
+import { HistoryStates, HomeAssistant } from './types.js';
+import {
+  LENGTH_GROUPS,
+  formatClock,
+  formatDuration,
+  lengthGroups,
+  median,
+  occupations,
+  occupiedStats,
+  sessions,
+  siteSegments,
+  statusSegments,
+} from './utils';
+
+/** A row of the ranking: a point of the site, or a site when the dialog shows several. */
+export interface StatsGroup {
+  name: string;
+  ids: string[];
+  /** Point names for the list of sessions when a row is a site: "Typ 2 · 1" after the site's name. */
+  points?: Record<string, string>;
+}
+
+export type SessionOrder = 'longest' | 'latest';
+
+/** What the ranking is sorted by, highest first: sessions, typical length or share of the time busy. */
+export type RankBy = 'count' | 'typical' | 'share';
+
+/** How many rows the ranking and the list of sessions show before "show all". */
+const LIMIT = { ranking: 10, sessions: 20 };
+
+export type Expandable = keyof typeof LIMIT;
+
+/**
+ * The history dialog's statistics over its period: key figures, sessions by length, arrivals by hour, a ranking of
+ * the points (or sites, `sites`) and the list of sessions. Pure markup: the dialog keeps the list's order and which
+ * long sections are unfolded.
+ */
+export function renderStats(
+  hass: HomeAssistant,
+  history: HistoryStates,
+  groups: StatsGroup[],
+  sites: boolean,
+  period: { start: number; end: number },
+  list: {
+    order: SessionOrder;
+    rankBy: RankBy;
+    expanded: Set<Expandable>;
+    onOrder: (order: SessionOrder) => void;
+    onRankBy: (by: RankBy) => void;
+    onExpand: (section: Expandable) => void;
+  },
+): TemplateResult {
+  const { start, end } = period;
+  const lang = hass.language;
+  const t = (key: string, values?: Record<string, string | number>) => localize(hass, `card.stats.${key}`, values);
+  const percent = new Intl.NumberFormat(lang, { style: 'percent' });
+  const when = new Intl.DateTimeFormat(lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const all = groups.flatMap((g) =>
+    g.ids.flatMap((id) => {
+      // A session already on when the history begins (the period's start, or later for a point added since) lasted
+      // at least from then; one still on runs until now.
+      const first = Math.max(start, (history[id]?.[0]?.lu ?? 0) * 1000);
+      const name = g.points?.[id] ? `${g.name} · ${g.points[id]}` : g.name;
+      return sessions(history[id]).map((s) => ({ ...s, name, ms: (s.end ?? end) - (s.start ?? first) }));
+    }),
+  );
+  if (!all.length) return html`<div class="stats-empty">${t('none')}</div>`;
+  const lengths = all.filter((s) => s.start !== undefined && s.end !== undefined).map((s) => s.ms);
+  const typical = median(lengths);
+  const ids = groups.flatMap((g) => g.ids);
+  // The history may begin later than the period (a point added since, or a young recorder): say from when, and how
+  // many sessions that makes a day.
+  const since = Math.max(start, Math.min(...ids.map((id) => (history[id]?.[0]?.lu ?? Infinity) * 1000)));
+  const days = (end - since) / 86_400_000;
+  const perDay = new Intl.NumberFormat(lang, { maximumFractionDigits: days < 2 ? 1 : 0 });
+
+  const groupsByLength = lengthGroups(lengths);
+  const most = Math.max(...groupsByLength, 1);
+  const minutes = new Intl.NumberFormat(lang, { style: 'unit', unit: 'minute', unitDisplay: 'short' });
+  const hours = new Intl.NumberFormat(lang, { style: 'unit', unit: 'hour', unitDisplay: 'short' });
+  const bound = (min: number) => (min < 60 ? minutes : hours).format(min < 60 ? min : min / 60);
+  const range = (i: number) => {
+    if (i === 0) return `< ${bound(LENGTH_GROUPS[0])}`;
+    if (i === LENGTH_GROUPS.length) return `> ${bound(LENGTH_GROUPS[i - 1])}`;
+    const [from, to] = [LENGTH_GROUPS[i - 1], LENGTH_GROUPS[i]];
+    // "15–30 Min.", "1–2 Std.": the unit once, after the upper bound.
+    return to <= 60 ? `${from}–${minutes.format(to)}` : `${from / 60}–${hours.format(to / 60)}`;
+  };
+
+  const arrivals = Array<number>(24).fill(0);
+  for (const s of all) if (s.start !== undefined) arrivals[new Date(s.start).getHours()]++;
+  const busiest = Math.max(...arrivals, 1);
+  const hour = new Intl.DateTimeFormat(lang, { hour: 'numeric' });
+  const at = (h: number) => hour.format(new Date(2000, 0, 1, h));
+
+  const ranking = groups
+    .map((g) => ({
+      name: g.name,
+      known: g.ids.some((id) => history[id]?.length),
+      count: g.ids.reduce((sum, id) => sum + sessions(history[id]).length, 0),
+      typical: median(g.ids.flatMap((id) => occupations(history[id]))),
+      // A site counts as busy while no point was free, a point while it was occupied.
+      share: occupiedStats(
+        sites ? siteSegments(history, g.ids, start, end) : statusSegments(history[g.ids[0]], start, end),
+      ).share,
+    }))
+    // A point without a typical length goes last when sorting by it; ties go by sessions.
+    .sort((a, b) => (b[list.rankBy] ?? -1) - (a[list.rankBy] ?? -1) || b.count - a.count);
+  // The bars show the value the ranking is sorted by.
+  const top = Math.max(...ranking.map((r) => r[list.rankBy] ?? 0)) || 1;
+  // The share of the time no point was free (a single point: it was occupied). Across sites all are rarely full at
+  // once, so there it is the average of the sites that have a history.
+  const shares = sites
+    ? ranking.filter((r) => r.known).map((r) => r.share)
+    : [occupiedStats(siteSegments(history, ids, start, end)).share];
+  const full = shares.length ? shares.reduce((sum, share) => sum + share, 0) / shares.length : 0;
+  const rankIcons: Record<RankBy, string> = {
+    count: 'mdi:car-electric-outline',
+    typical: 'mdi:approximately-equal',
+    share: sites ? 'mdi:gauge-full' : 'mdi:timer-outline',
+  };
+
+  const ordered = [...all].sort((a, b) =>
+    list.order === 'longest' ? b.ms - a.ms : (b.start ?? start) - (a.start ?? start),
+  );
+  const cut = <T>(rows: T[], section: Expandable) =>
+    list.expanded.has(section) ? rows : rows.slice(0, LIMIT[section]);
+  const more = (rows: unknown[], section: Expandable) =>
+    rows.length > LIMIT[section] && !list.expanded.has(section)
+      ? html`<button class="show-all" @click=${() => list.onExpand(section)}>
+          ${t('show_all', { count: rows.length })}
+        </button>`
+      : nothing;
+
+  return html`
+    <div class="stats">
+      <div class="figures">
+        <div class="figure"><span class="value">${all.length}</span>${t('sessions')}</div>
+        <div class="figure">
+          <span class="value">${typical !== undefined ? formatClock(typical, lang) : '–'}</span>${t('typical')}
+        </div>
+        <div class="figure">
+          <span class="value">${lengths.length ? formatClock(Math.max(...lengths), lang) : '–'}</span>${t('longest')}
+        </div>
+        <div class="figure" data-tip=${sites ? t('full_sites', { share: percent.format(full) }) : nothing}>
+          <span class="value">${sites ? 'Ø ' : ''}${percent.format(full)}</span
+          >${t(ids.length > 1 ? 'full' : 'occupied')}
+        </div>
+      </div>
+      <div class="stats-period">
+        ${since - start > 3_600_000 ? t('since', { time: when.format(since) }) : t('last_week')}${
+          days >= 1 ? html` · ${t('per_day', { count: perDay.format(all.length / days) })}` : nothing
+        }
+      </div>
+
+      <h3>${t('by_length')} <small>${t('finished', { count: lengths.length })}</small></h3>
+      <div class="bars">
+        ${groupsByLength.map(
+          (count, i) => html`
+            <span class="bar-label">${range(i)}</span>
+            <span class="bar"><span style="width: ${(count / most) * 100}%"></span></span>
+            <span class="bar-value"
+              >${count}${lengths.length ? html` <small>(${percent.format(count / lengths.length)})</small>` : nothing}</span
+            >
+          `,
+        )}
+      </div>
+
+      <h3>${t('by_hour')}</h3>
+      <svg class="arrivals" viewBox="0 0 240 60" preserveAspectRatio="none" role="img" aria-label=${t('by_hour')}>
+        ${arrivals.map(
+          (count, h) =>
+            svg`<rect x=${h * 10 + 1} y=${60 - (count / busiest) * 58} width="8" height=${Math.max((count / busiest) * 58, 0.5)}
+              data-tip=${t('arrivals', { hour: at(h), count })}></rect>`,
+        )}
+      </svg>
+      <div class="axis">
+        ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
+      </div>
+
+      <div class="list-head">
+        <h3>${t(sites ? 'by_site' : 'by_point')}</h3>
+        ${(['count', 'typical', 'share'] as const).map(
+          (by) =>
+            html`<button
+              class="period ${by === list.rankBy ? 'active' : ''}"
+              title=${t(`rank_${by}`)}
+              aria-label=${t(`rank_${by}`)}
+              aria-pressed=${by === list.rankBy}
+              @click=${() => list.onRankBy(by)}
+            >
+              <ha-icon .icon=${rankIcons[by]}></ha-icon>
+            </button>`,
+        )}
+      </div>
+      <div class="ranking">
+        ${cut(ranking, 'ranking').map(
+          (r) => html`
+            <span class="rank-name">${r.name}</span>
+            <span class="bar"><span style="width: ${((r[list.rankBy] ?? 0) / top) * 100}%"></span></span>
+            <span class="rank-stats">
+              <span
+                data-tip=${localize(hass, r.count === 1 ? 'card.sessions_one' : 'card.sessions', { count: r.count })}
+                ><ha-icon .icon=${'mdi:car-electric-outline'}></ha-icon>${r.count}</span
+              >
+              <span
+                data-tip=${
+                  r.typical !== undefined
+                    ? localize(hass, 'card.tip.usually', { duration: formatDuration(r.typical, lang) })
+                    : t('no_typical')
+                }
+                ><ha-icon .icon=${'mdi:approximately-equal'}></ha-icon>${
+                  r.typical !== undefined ? formatClock(r.typical, lang) : '–'
+                }</span
+              >
+              <span data-tip=${t(sites ? 'share_full' : 'share_occupied', { share: percent.format(r.share) })}
+                ><ha-icon .icon=${sites ? 'mdi:gauge-full' : 'mdi:timer-outline'}></ha-icon>${percent.format(
+                  r.share,
+                )}</span
+              >
+            </span>
+          `,
+        )}
+      </div>
+
+      ${more(ranking, 'ranking')}
+
+      <div class="list-head">
+        <h3>${t('list')}</h3>
+        ${(['latest', 'longest'] as const).map(
+          (order) =>
+            html`<button class="period ${order === list.order ? 'active' : ''}" @click=${() => list.onOrder(order)}>
+              ${t(`order_${order}`)}
+            </button>`,
+        )}
+      </div>
+      <div class="sessions">
+        ${cut(ordered, 'sessions').map(
+          (s) => html`
+            <span class="session-when">${s.start !== undefined ? when.format(s.start) : t('before')}</span>
+            <span class="session-name">${s.name}</span>
+            <span class="session-length ${s.end === undefined ? 'running' : ''}"
+              >${s.start === undefined ? '≥ ' : ''}${formatClock(s.ms, lang)}${
+                s.end === undefined ? html` <small>${t('running')}</small>` : nothing
+              }</span
+            >
+          `,
+        )}
+      </div>
+      ${more(ordered, 'sessions')}
+    </div>
+  `;
+}

@@ -82,6 +82,16 @@ test('list, history and typical week', async ({ page }) => {
   await dialog.getByRole('button', { name: '7 days' }).click();
   await expect(dialog.locator('.typical rect').first()).toBeVisible();
   await dialog.screenshot({ path: OUT('image-week.png') });
+  await dialog.getByRole('button', { name: 'Stats' }).click();
+  await expect(dialog.locator('.figure')).toHaveCount(4);
+  await page.mouse.move(0, 0);
+  // Down to the list of sessions: the picture stays about as tall as the others.
+  const box = (await dialog.boundingBox())!;
+  const list = (await dialog.locator('.list-head').last().boundingBox())!;
+  await page.screenshot({
+    path: OUT('image-stats.png'),
+    clip: { x: box.x, y: box.y, width: box.width, height: list.y - box.y },
+  });
 });
 
 test('tiles', async ({ page }) => {

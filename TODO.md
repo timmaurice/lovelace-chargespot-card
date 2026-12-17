@@ -31,6 +31,8 @@ As of: 2026-12-15
 
 ## Done
 
+- History dialog tab "Stats": the last 7 days' charging sessions as key figures, by length, arrivals by hour, a ranking of points (or sites) and the list of sessions (`src/stats.ts`, `sessions()`/`lengthGroups()`/`median()` in utils).
+
 - The history dialog's title tells sites of one name apart like the list ("… · Rasthof Brohltal Ost").
 
 - History dialog stats: icons and short times ("5:13 h", "45 min"), the whole sentence as each piece's tooltip; they fit one line where the words took two or three.
