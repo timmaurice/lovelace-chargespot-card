@@ -3,7 +3,7 @@ import { BASE_URL } from './test/e2e/helpers/homeassistant';
 
 /**
  * Takes the README screenshots from the demo instance (docker-compose.demo.yml): npm run screenshots.
- * Dark theme and double pixel density, like the pictures before.
+ * Each picture in the light theme and the dark one (`-dark.png`), at double pixel density.
  */
 export default defineConfig({
   testDir: './test/demo',
@@ -16,8 +16,10 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     storageState: 'test/e2e/.storage-state.json',
-    colorScheme: 'dark',
     locale: 'en-GB',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 2, colorScheme: 'dark' } }],
+  projects: (['dark', 'light'] as const).map((colorScheme) => ({
+    name: colorScheme,
+    use: { ...devices['Desktop Chrome'], deviceScaleFactor: 2, colorScheme },
+  })),
 });

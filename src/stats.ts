@@ -180,12 +180,12 @@ export function renderStats(
         ${[6, 12, 18].map((h) => html`<span class="tick" style="left: ${(h / 24) * 100}%">${at(h)}</span>`)}
       </div>
 
-      <div class="list-head">
-        <h3>${t(sites ? 'by_site' : 'by_point')}</h3>
+      <div class="ranking">
+        <h3 class="rank-head">${t(sites ? 'by_site' : 'by_point')}</h3>
         ${(['count', 'typical', 'share'] as const).map(
           (by) =>
             html`<button
-              class="period ${by === list.rankBy ? 'active' : ''}"
+              class="period rank-sort ${by === list.rankBy ? 'active' : ''}"
               title=${t(`rank_${by}`)}
               aria-label=${t(`rank_${by}`)}
               aria-pressed=${by === list.rankBy}
@@ -194,33 +194,31 @@ export function renderStats(
               <ha-icon .icon=${rankIcons[by]}></ha-icon>
             </button>`,
         )}
-      </div>
-      <div class="ranking">
         ${cut(ranking, 'ranking').map(
           (r) => html`
             <span class="rank-name">${r.name}</span>
             <span class="bar"><span style="width: ${((r[list.rankBy] ?? 0) / top) * 100}%"></span></span>
-            <span class="rank-stats">
-              <span
-                data-tip=${localize(hass, r.count === 1 ? 'card.sessions_one' : 'card.sessions', { count: r.count })}
-                ><ha-icon .icon=${'mdi:car-electric-outline'}></ha-icon>${r.count}</span
-              >
-              <span
-                data-tip=${
-                  r.typical !== undefined
-                    ? localize(hass, 'card.tip.usually', { duration: formatDuration(r.typical, lang) })
-                    : t('no_typical')
-                }
-                ><ha-icon .icon=${'mdi:approximately-equal'}></ha-icon>${
-                  r.typical !== undefined ? formatClock(r.typical, lang) : '–'
-                }</span
-              >
-              <span data-tip=${t(sites ? 'share_full' : 'share_occupied', { share: percent.format(r.share) })}
-                ><ha-icon .icon=${sites ? 'mdi:gauge-full' : 'mdi:timer-outline'}></ha-icon>${percent.format(
-                  r.share,
-                )}</span
-              >
-            </span>
+            <span
+              class="rank-stat"
+              data-tip=${localize(hass, r.count === 1 ? 'card.sessions_one' : 'card.sessions', { count: r.count })}
+              ><ha-icon .icon=${rankIcons.count}></ha-icon>${r.count}</span
+            >
+            <span
+              class="rank-stat rank-typical"
+              data-tip=${
+                r.typical !== undefined
+                  ? localize(hass, 'card.tip.usually', { duration: formatDuration(r.typical, lang) })
+                  : t('no_typical')
+              }
+              ><ha-icon .icon=${rankIcons.typical}></ha-icon>${
+                r.typical !== undefined ? formatClock(r.typical, lang) : '–'
+              }</span
+            >
+            <span
+              class="rank-stat"
+              data-tip=${t(sites ? 'share_full' : 'share_occupied', { share: percent.format(r.share) })}
+              ><ha-icon .icon=${rankIcons.share}></ha-icon>${percent.format(r.share)}</span
+            >
           `,
         )}
       </div>

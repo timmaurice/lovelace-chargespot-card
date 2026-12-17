@@ -1769,9 +1769,7 @@ describe('ChargeSpotCard', () => {
     // Sorted by typical length, the point without one goes last; the bars follow the sort.
     site.querySelector<HTMLButtonElement>('[aria-label="Nach typischer Dauer sortieren"]')!.click();
     await (root.querySelector('chargespot-history') as LitElement).updateComplete;
-    const rows = texts(site, '.rank-stats');
-    expect(rows[0]).toContain('20 Min.');
-    expect(rows[1]).toContain('–');
+    expect(texts(site, '.rank-typical')).toEqual(['20 Min.', '–']);
     expect([...site.querySelectorAll<HTMLElement>('.ranking .bar span')].map((b) => b.style.width)).toEqual([
       '100%',
       '0%',
@@ -1780,7 +1778,7 @@ describe('ChargeSpotCard', () => {
     expect(texts(site, '.session-length')).toEqual(['2:00 h läuft', '10 Min.', '30 Min.', '≥ 4:00 h']);
     expect(texts(site, '.session-when')[3]).toBe('schon vorher');
     // Longest first: the one already on, then the one going on, then the finished ones.
-    site.querySelectorAll('.list-head')[1].querySelectorAll<HTMLButtonElement>('.period')[1].click();
+    site.querySelectorAll<HTMLButtonElement>('.list-head .period')[1].click();
     await (root.querySelector('chargespot-history') as LitElement).updateComplete;
     expect(texts(site, '.session-length')).toEqual(['≥ 4:00 h', '2:00 h läuft', '30 Min.', '10 Min.']);
     site.querySelector<HTMLButtonElement>('.close')!.click();

@@ -297,6 +297,33 @@ dialog button:focus-visible {
   font-size: 0.85em;
 }
 
+// Name, bar and three values in columns of their own, the sort buttons above them: every row lines up.
+.ranking {
+  grid-template-columns: fit-content(40%) minmax(40px, 1fr) repeat(3, auto);
+
+  .rank-head {
+    grid-column: 1 / 3;
+    font-size: calc(0.9em / 0.85);
+  }
+}
+
+.rank-sort {
+  display: flex;
+  justify-self: center;
+  --mdc-icon-size: 16px;
+}
+
+.rank-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--secondary-text-color);
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  --mdc-icon-size: 14px;
+}
+
 .bar-label,
 .rank-name {
   overflow: hidden;
@@ -320,21 +347,6 @@ dialog button:focus-visible {
 .bar-value {
   text-align: end;
   white-space: nowrap;
-}
-
-.rank-stats {
-  display: flex;
-  gap: 8px;
-  color: var(--secondary-text-color);
-  font-size: 0.95em;
-  --mdc-icon-size: 14px;
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    white-space: nowrap;
-  }
 }
 
 .arrivals {

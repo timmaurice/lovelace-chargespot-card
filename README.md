@@ -12,43 +12,43 @@ A custom Lovelace card for Home Assistant that shows the live availability of pu
 <table>
   <tr>
     <td align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="List layout" width="400" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image.png" alt="List layout" width="400" /></picture><br />
       <b>List</b><br />
       <sub>Sites with their points, plugs, power and free counts; bars of the last 24 hours</sub>
     </td>
     <td align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history.png" alt="History dialog over 24 hours" width="400" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-history.png" alt="History dialog over 24 hours" width="400" /></picture><br />
       <b>History</b><br />
       <sub>The whole site and every point over 24 hours or 7 days</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week.png" alt="History dialog with the typical week" width="400" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-week.png" alt="History dialog with the typical week" width="400" /></picture><br />
       <b>Typical week</b><br />
       <sub>How many points are usually free on each weekday and hour</sub>
     </td>
     <td align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-stats.png" alt="History dialog's stats tab" width="400" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-stats-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-stats.png" alt="History dialog's stats tab" width="400" /></picture><br />
       <b>Stats</b><br />
-      <sub>The last 7 days' charging sessions by length, arrival hour and point</sub>
+      <sub>The last 7 days' charging sessions of all sites (a tap on the title's count): by length, arrival hour and site</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-compact.png" alt="Compact layout" width="400" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-compact-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-compact.png" alt="Compact layout" width="400" /></picture><br />
       <b>Compact</b><br />
       <sub>One row per site: name, bars and free count</sub>
     </td>
     <td align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile.png" alt="Tile layout" width="400" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-tile.png" alt="Tile layout" width="400" /></picture><br />
       <b>Tiles</b><br />
       <sub>One tile per site, like Home Assistant's tile card</sub>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center" valign="top">
-      <img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badges" width="640" /><br />
+      <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge-dark.png" /><img src="https://raw.githubusercontent.com/timmaurice/lovelace-chargespot-card/main/image-badge.png" alt="Badges" width="640" /></picture><br />
       <b>Badges</b><br />
       <sub>"3 of 10 free" at the top of a dashboard</sub>
     </td>

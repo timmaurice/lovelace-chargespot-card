@@ -6,7 +6,13 @@ import { useDashboard } from '../e2e/helpers/homeassistant';
 // Invented demo sites in Berlin (points.json): a fast-charging park, a car park and a busy road with all points taken.
 const site = (key: string, count: number) => Array.from({ length: count }, (_, i) => `sensor.demo_${key}_${i + 1}`);
 const ENTITIES = [...site('alex', 6), ...site('tempelhof', 4), ...site('potsdam', 8)];
-const OUT = (name: string) => resolve(dirname(fileURLToPath(import.meta.url)), '../..', name);
+// The dark theme's pictures end in -dark.png, the light ones (the README's default) keep their names.
+const OUT = (name: string) =>
+  resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../..',
+    test.info().project.name === 'dark' ? name.replace('.png', '-dark.png') : name,
+  );
 
 const VIEW = { list: 0, tile: 1, compact: 2, badge: 3 };
 let urlPath: string;
@@ -49,7 +55,8 @@ test.beforeAll(async () => {
   });
 });
 
-test.use({ viewport: { width: 480, height: 1400 } });
+// A desktop with Home Assistant's sidebar: cards in its two-column dashboard, dialogs at their full width.
+test.use({ viewport: { width: 1024, height: 1400 } });
 
 async function open(page: Page, view: number) {
   await page.goto(`/${urlPath}/${view}`);
@@ -82,6 +89,9 @@ test('list, history and typical week', async ({ page }) => {
   await dialog.getByRole('button', { name: '7 days' }).click();
   await expect(dialog.locator('.typical rect').first()).toBeVisible();
   await dialog.screenshot({ path: OUT('image-week.png') });
+  // The stats of all of Berlin, from the title's chip: a row per site in the ranking.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.locator('chargespot-card .card-header .summary').click();
   await dialog.getByRole('button', { name: 'Stats' }).click();
   await expect(dialog.locator('.figure')).toHaveCount(4);
   await page.mouse.move(0, 0);
