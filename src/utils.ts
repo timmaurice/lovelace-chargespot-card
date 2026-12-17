@@ -505,39 +505,6 @@ export function formatDuration(ms: number, language: string, short = false): str
     .join(' ');
 }
 
-/**
- * How many of the given points were free (or had `status`) over time, as [time ms, count] steps from `start`,
- * ending at `end`. Every point's first history entry is its state at `start`, so the count is complete from there on.
- */
-export function freeTimeline(
-  history: HistoryStates,
-  entityIds: string[],
-  start: number,
-  end: number,
-  status: Availability = 'available',
-): [number, number][] {
-  const events = entityIds
-    .flatMap((id) =>
-      (history[id] ?? []).map((e) => ({
-        id,
-        t: Math.max(e.lu * 1000, start),
-        free: availability(e.s) === status,
-      })),
-    )
-    .sort((a, b) => a.t - b.t);
-  const free = new Map<string, boolean>();
-  const steps: [number, number][] = [];
-  let count = 0;
-  for (const { id, t, free: isFree } of events) {
-    count += Number(isFree) - Number(free.get(id) ?? false);
-    free.set(id, isFree);
-    if (steps.length && steps[steps.length - 1][0] === t) steps[steps.length - 1][1] = count;
-    else steps.push([t, count]);
-  }
-  if (steps.length) steps.push([end, steps[steps.length - 1][1]]);
-  return steps;
-}
-
 /** A stretch of a timeline; a whole site's also says how many of its points with data were free. */
 export type Segment = { from: number; to: number; status: Availability; free?: number; total?: number };
 type Mark = Omit<Segment, 'from' | 'to'> & { t: number };
@@ -601,21 +568,34 @@ export function freeShade(free: number): string {
     : `color-mix(in oklch, var(--cs-out_of_order) ${percent((YELLOW_AT - free) / YELLOW_AT)}, var(--cs-occupied))`;
 }
 
-/** Per slot from `start` to `end`, the time-weighted share of a site's points that were free; undefined without data. */
-export function freeShareSlots(segments: Segment[], start: number, end: number, slots: number): (number | undefined)[] {
+/**
+ * Per slot from `start` to `end`, time-weighted from a site's timeline: how many of its points were free (`free`) and
+ * which share of those with a told status (`share`, undefined when none told one); undefined before the timeline.
+ */
+export function slotAverages(
+  segments: Segment[],
+  start: number,
+  end: number,
+  slots: number,
+): ({ free: number; share?: number } | undefined)[] {
   const width = (end - start) / slots;
   return Array.from({ length: slots }, (_, i) => {
     const from = start + i * width;
     const to = from + width;
     let covered = 0;
-    let sum = 0;
+    let free = 0;
+    let told = 0;
+    let share = 0;
     for (const s of segments) {
       const overlap = Math.min(s.to, to) - Math.max(s.from, from);
-      if (!s.total || overlap <= 0) continue;
+      if (overlap <= 0) continue;
       covered += overlap;
-      sum += (s.free! / s.total) * overlap;
+      free += (s.free ?? 0) * overlap;
+      if (!s.total) continue;
+      told += overlap;
+      share += (s.free! / s.total) * overlap;
     }
-    return covered ? sum / covered : undefined;
+    return covered ? { free: free / covered, share: told ? share / told : undefined } : undefined;
   });
 }
 
@@ -644,9 +624,13 @@ export function weekHours(segments: Segment[]): ({ free: number; full: number } 
   );
 }
 
+/** A no-data spell up to this long is a restart (Home Assistant's or the integration's), not an outage. */
+const RESTART_GAP_MS = 3_600_000;
+
 /**
- * A charging session in a point's history: `start` is missing when it was already on at the first entry, `end` while
- * it goes on. No data in between does not split one.
+ * A charging session in a point's history: `start` is missing when it was already on at the first entry or after a
+ * longer spell without data, `end` while it goes on. A restart's short gap does not split one; a longer one ends it
+ * where the data stopped, as nobody saw how long the car stayed.
  */
 export interface Session {
   start?: number;
@@ -657,14 +641,25 @@ export interface Session {
 export function sessions(entries: { s: string; lu: number }[] = []): Session[] {
   const found: Session[] = [];
   let open: Session | undefined;
+  // Since when the point has had no data, while it has none.
+  let gap: number | undefined;
+  const lost = (until: number) => gap !== undefined && until - gap > RESTART_GAP_MS;
   entries.forEach((e, i) => {
+    const t = e.lu * 1000;
     const status = availability(e.s);
+    if (status === 'no_data') gap ??= t;
     if (!told(status)) return;
-    if (status !== 'occupied') {
-      if (open) open.end = e.lu * 1000;
+    const unseen = lost(t);
+    if (unseen && open) open.end = gap;
+    if (unseen || status !== 'occupied') {
+      if (open && !unseen) open.end = t;
       open = undefined;
-    } else if (!open) found.push((open = i ? { start: e.lu * 1000 } : {}));
+    }
+    if (status === 'occupied' && !open) found.push((open = i && !unseen ? { start: t } : {}));
+    gap = undefined;
   });
+  // Data that stopped for longer than a restart and has not come back ends the session too.
+  if (open && lost(Date.now())) open.end = gap;
   return found;
 }
 
@@ -737,40 +732,11 @@ export function occupiedStats(segments: Segment[]): {
       total += s.to - s.from;
       run += s.to - s.from;
       longest = Math.max(longest, run);
-    } else if (s.status !== 'no_data') run = 0;
+      // A restart's gap does not end an occupation; data lost for longer does, as in `sessions`.
+    } else if (s.status !== 'no_data' || s.to - s.from > RESTART_GAP_MS) run = 0;
   }
   return { total, longest, share: known ? total / known : 0 };
 }
-
-/**
- * The time-weighted average of a free-count timeline in `slots` equal slots from `start` to `end`.
- * A slot before the timeline begins (a point added since) has no average: undefined.
- */
-export function slotAverages(
-  steps: [number, number][],
-  start: number,
-  end: number,
-  slots: number,
-): (number | undefined)[] {
-  const width = (end - start) / slots;
-  return Array.from({ length: slots }, (_, i) => {
-    const from = start + i * width;
-    const to = from + width;
-    let covered = 0;
-    let sum = 0;
-    steps.forEach(([t, n], j) => {
-      const overlap = Math.min(steps[j + 1]?.[0] ?? end, to) - Math.max(t, from);
-      if (overlap > 0) {
-        covered += overlap;
-        sum += n * overlap;
-      }
-    });
-    return covered ? sum / covered : undefined;
-  });
-}
-
-/** A no-data spell up to this long is a restart (Home Assistant's or the integration's), not an outage. */
-const RESTART_GAP_MS = 3_600_000;
 
 /**
  * Drops no-data spells of up to an hour that sit between two known states, so a restart leaves no gap: the state

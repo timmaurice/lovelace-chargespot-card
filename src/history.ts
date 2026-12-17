@@ -11,7 +11,7 @@ import {
   formatClock,
   formatDuration,
   freeShade,
-  freeShareSlots,
+  slotAverages,
   occupiedStats,
   sessions,
   queryHistory,
@@ -57,9 +57,12 @@ export class ChargeSpotHistory extends LitElement {
   }
 
   private async _load(hours: number, stats = false): Promise<void> {
+    // "7 days" and the stats read the same week: switching between them needs no new query.
+    const loaded = hours === this._hours && Object.keys(this._history).length > 0;
     this._hours = hours;
     this._stats = stats;
     this._expanded = new Set();
+    if (loaded) return;
     this._history = {};
     const fetch = ++this._fetches;
     try {
@@ -319,7 +322,7 @@ export class ChargeSpotHistory extends LitElement {
     const slots = FADE_SLOTS[this._hours];
     const width = (end - start) / slots;
     const number = new Intl.NumberFormat(this.hass.language, { maximumFractionDigits: 1 });
-    const shares = freeShareSlots(segments, start, end, slots);
+    const shares = slotAverages(segments, start, end, slots).map((slot) => slot?.share);
     return svg`
       <defs>
         <linearGradient id=${id}>

@@ -27,8 +27,6 @@ import {
   freeLabel,
   typicalOccupation,
   freeShade,
-  freeShareSlots,
-  freeTimeline,
   groupStations,
   mapUrl,
   navUrl,
@@ -215,9 +213,9 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const end = Date.now();
     const start = end - period;
     const ids = station.points.map((p) => p.entityId);
-    const steps = freeTimeline(this._history, ids, start, end);
+    const segments = siteSegments(this._history, ids, start, end);
     // Wait for one full slot of history: a lone sliver at the right edge reads as a glitch.
-    if (steps.length < 2 || end - steps[0][0] < period / TREND_SLOTS) return nothing;
+    if (!segments.length || end - segments[0].from < period / TREND_SLOTS) return nothing;
     const total = station.points.length;
     const lang = this.hass.language;
     const time = new Intl.DateTimeFormat(
@@ -227,22 +225,21 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
         : { hour: '2-digit', minute: '2-digit' },
     );
     const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
-    const slot = period / TREND_SLOTS;
+    const width = period / TREND_SLOTS;
     const label = localize(this.hass, 'card.trend', { hours: Math.round(period / 3_600_000) });
-    // Coloured by the share free among points with a told status, as in the dialog; grey when none told one.
-    const shares = freeShareSlots(siteSegments(this._history, ids, start, end), start, end, TREND_SLOTS);
     return html`
       <button class="trend-button" title=${label} @click=${() => this._openHistory(station)}>
         <svg class="trend" viewBox="0 0 ${TREND_SLOTS} 20" preserveAspectRatio="none" role="img" aria-label=${label}>
-          ${slotAverages(steps, start, end, TREND_SLOTS).map((avg, i) => {
-            if (avg === undefined) return nothing;
-            const height = 2 + (avg / total) * 18;
-            const fill = shares[i] === undefined ? 'var(--cs-unknown)' : freeShade(shares[i]!);
+          ${slotAverages(segments, start, end, TREND_SLOTS).map((slot, i) => {
+            if (slot === undefined) return nothing;
+            const height = 2 + (slot.free / total) * 18;
+            // Coloured by the share free among points with a told status, as in the dialog; grey when none told one.
+            const fill = slot.share === undefined ? 'var(--cs-unknown)' : freeShade(slot.share);
             return svg`<rect style="fill: ${fill}" x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
             <title>${localize(this.hass, 'card.trend_slot', {
-              from: time.format(start + i * slot),
-              to: time.format(start + (i + 1) * slot),
-              free: number.format(avg),
+              from: time.format(start + i * width),
+              to: time.format(start + (i + 1) * width),
+              free: number.format(slot.free),
               total,
             })}</title>
           </rect>`;

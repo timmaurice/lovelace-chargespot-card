@@ -14,7 +14,6 @@ import {
   formatDistance,
   formatClock,
   formatDuration,
-  freeTimeline,
   groupLevel,
   groupStations,
   mapUrl,
@@ -31,7 +30,6 @@ import {
   knownSites,
   queryHistory,
   bridgeRestarts,
-  freeShareSlots,
   siteSegments,
   weekHours,
   occupations,
@@ -263,15 +261,25 @@ describe('siteSegments, weekHours and axisTicks', () => {
   });
 });
 
-describe('freeShareSlots', () => {
-  it('averages the share of free points per slot, weighted by time, and skips time without data', () => {
+describe('slotAverages', () => {
+  it('averages the free points and their share per slot, weighted by time; no share without data', () => {
     const segments = [
       { from: 0, to: 2 * hour, status: 'available' as const, free: 2, total: 2 },
       { from: 2 * hour, to: 3 * hour, status: 'available' as const, free: 1, total: 2 },
       { from: 3 * hour, to: 4 * hour, status: 'no_data' as const, free: 0, total: 0 },
     ];
-    expect(freeShareSlots(segments, 0, 4 * hour, 2)).toEqual([1, 0.5]);
-    expect(freeShareSlots(segments, 0, 4 * hour, 4)).toEqual([1, 1, 0.5, undefined]);
+    expect(slotAverages(segments, 0, 4 * hour, 2)).toEqual([
+      { free: 2, share: 1 },
+      { free: 0.5, share: 0.5 },
+    ]);
+    expect(slotAverages(segments, 0, 4 * hour, 4)).toEqual([
+      { free: 2, share: 1 },
+      { free: 2, share: 1 },
+      { free: 1, share: 0.5 },
+      { free: 0, share: undefined },
+    ]);
+    // Before the timeline begins (a point added since) a slot has nothing.
+    expect(slotAverages(segments.slice(1), 0, 4 * hour, 2)[0]).toBeUndefined();
   });
 });
 
@@ -299,6 +307,42 @@ describe('sessions', () => {
       ]),
     ).toEqual([{ end: 600_000 }, { start: 1_200_000, end: 3_600_000 }, { start: 4_200_000 }]);
     expect(sessions()).toEqual([]);
+  });
+
+  it('ends a session where the data stopped for longer than a restart, and does not know when the next began', () => {
+    const at = (min: number) => min * 60;
+    // Occupied from 10 min, no data from 40 min to 5 h, occupied again, free at 320 min.
+    expect(
+      sessions([
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'CHARGING', lu: at(10) },
+        { s: 'unavailable', lu: at(40) },
+        { s: 'CHARGING', lu: at(300) },
+        { s: 'AVAILABLE', lu: at(320) },
+      ]),
+    ).toEqual([{ start: 600_000, end: 2_400_000 }, { end: 19_200_000 }]);
+    // Data gone for longer than a restart and not back yet: the session ends where it stopped.
+    const now = Date.now() / 1000;
+    expect(
+      sessions([
+        { s: 'AVAILABLE', lu: now - 5 * 3600 },
+        { s: 'CHARGING', lu: now - 4 * 3600 },
+        { s: 'unavailable', lu: now - 3 * 3600 },
+      ]),
+    ).toEqual([{ start: (now - 4 * 3600) * 1000, end: (now - 3 * 3600) * 1000 }]);
+    // The lane's longest occupation agrees: 30 minutes, not until the data came back.
+    const lane = statusSegments(
+      [
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'CHARGING', lu: at(10) },
+        { s: 'unavailable', lu: at(40) },
+        { s: 'CHARGING', lu: at(300) },
+        { s: 'AVAILABLE', lu: at(320) },
+      ],
+      0,
+      at(400) * 1000,
+    );
+    expect(occupiedStats(lane).longest).toBe(30 * 60_000);
   });
 
   it('groups lengths from under 15 minutes to over 4 hours, and takes their median', () => {
@@ -380,18 +424,6 @@ describe('bridgeRestarts', () => {
         { s: 'unavailable', lu: at(5) },
       ]),
     ).toEqual(['AVAILABLE', 'unavailable']);
-  });
-});
-
-describe('freeTimeline', () => {
-  it('counts the free points at every change and holds the last count until the end', () => {
-    const start = now - 24 * hour;
-    expect(freeTimeline(history, ['sensor.a', 'sensor.b'], start, now)).toEqual([
-      [start, 2],
-      [now - 6 * hour, 1],
-      [now, 1],
-    ]);
-    expect(freeTimeline({}, ['sensor.a'], start, now)).toEqual([]);
   });
 });
 
@@ -1038,18 +1070,6 @@ describe('summarizeKinds', () => {
       ['CCS · CHAdeMO', '150 kW DC', 0, 1],
     ]);
     delete hass.states['sensor.e'];
-  });
-});
-
-describe('slotAverages', () => {
-  it('weighs each count by how long it lasted and leaves slots before the history empty', () => {
-    // 4 slots of 10: nothing in the first, 2 free in the second, 2 then 0 half and half in the third.
-    const steps: [number, number][] = [
-      [10, 2],
-      [25, 0],
-      [40, 0],
-    ];
-    expect(slotAverages(steps, 0, 40, 4)).toEqual([undefined, 2, 1, 0]);
   });
 });
 
@@ -1701,8 +1721,17 @@ describe('ChargeSpotCard', () => {
     const texts = (dialog: ShadowRoot, selector: string) =>
       [...dialog.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
 
+    let queries = 0;
+    card.hass = { ...hass, callWS: async <T>() => (queries++, week) as T };
     const site = await open('.station .summary');
     expect(site.querySelector('.dialog-head .period.active')?.getAttribute('aria-label')).toBe('Statistik');
+    // The day, then the week for the stats; back to "7 days" reads no third time.
+    expect(queries).toBe(2);
+    site.querySelectorAll<HTMLButtonElement>('.dialog-head .period')[1].click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(queries).toBe(2);
+    site.querySelectorAll<HTMLButtonElement>('.dialog-head .period')[2].click();
+    await (root.querySelector('chargespot-history') as LitElement).updateComplete;
     // Both points ran into each other never: the site was never full.
     expect(texts(site, '.figure .value')).toEqual(['4', '20 Min.', '30 Min.', '0 %']);
     // The history begins a day ago, not a week: from when, and the sessions a day.
@@ -1975,9 +2004,16 @@ describe('ChargeSpotBadge', () => {
   it('opens the history of its site on tap, stubs with a charging point and shows up in the badge picker', async () => {
     const root = await badge({});
     root.querySelector<HTMLElement>('.badge')!.click();
-    const history = document.body.querySelector('chargespot-history') as LitElement & { station: { name: string } };
+    const history = document.body.querySelector('chargespot-history') as LitElement & {
+      station: { name: string; points: { stateObj?: { state: string } }[] };
+    };
     expect(history.station.name).toBe('Alexanderplatz Berlin');
     await history.updateComplete;
+    // The open dialog follows a change of state: the badge hands it on.
+    const host = root.host as ChargeSpotBadge;
+    host.hass = { ...hass, states: { ...hass.states, 'sensor.a': { ...hass.states['sensor.a'], state: 'CHARGING' } } };
+    await host.updateComplete;
+    expect(history.station.points.map((p) => p.stateObj?.state)).toEqual(['CHARGING', 'CHARGING']);
     history.shadowRoot!.querySelector('dialog')!.close();
     expect(document.body.querySelector('chargespot-history')).toBeNull();
     expect(ChargeSpotBadge.getStubConfig(hass)).toEqual({ entity: 'sensor.a' });
@@ -2044,6 +2080,12 @@ describe('ChargeSpotBadge nearest free', () => {
   it('shows the nearest site with a free point and its distance, or that none is free', async () => {
     expect(await show(near('AVAILABLE'))).toBe('Alexanderplatz Berlin 1 von 2 frei · 1,1 km');
     expect(await show(near('CHARGING'))).toBe('keiner frei');
+  });
+
+  it('takes any site with a free point when the place has no position', async () => {
+    const away = { ...near('AVAILABLE'), states: { ...near('AVAILABLE').states } };
+    away.states['zone.home'] = point('zone.home', 'not_home');
+    expect(await show(away)).toBe('Alexanderplatz Berlin 1 von 2 frei');
   });
 });
 

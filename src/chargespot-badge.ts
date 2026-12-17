@@ -35,6 +35,8 @@ export interface ChargeSpotBadgeConfig {
 export class ChargeSpotBadge extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
   @state() private _config!: ChargeSpotBadgeConfig;
+  // The history dialog while it is open: it lives in the page, outside the badge, so the badge keeps it current.
+  private _dialog?: ChargeSpotHistory;
 
   public setConfig(config: ChargeSpotBadgeConfig): void {
     if (!config?.entity && !config?.nearest_free_from) throw new Error('entity or nearest_free_from is required');
@@ -56,8 +58,9 @@ export class ChargeSpotBadge extends LitElement {
     const sites = knownSites(this.hass);
     if (from) {
       const origin = positionOf(this.hass.states[from]);
+      // Without a position (a tracker that only knows home or away) there is no nearest: any site with a free point.
       return arrangeStations(sites, origin, { sort_by_distance: true, only_free: true }).find(
-        (s) => s.distance !== undefined && freeCount(s.station) > 0,
+        (s) => (!origin || s.distance !== undefined) && freeCount(s.station) > 0,
       );
     }
     return {
@@ -122,8 +125,21 @@ export class ChargeSpotBadge extends LitElement {
     const dialog = document.createElement('chargespot-history') as ChargeSpotHistory;
     dialog.hass = this.hass;
     dialog.station = station;
-    dialog.addEventListener('closed', () => dialog.remove());
+    dialog.addEventListener('closed', () => {
+      dialog.remove();
+      this._dialog = undefined;
+    });
     document.body.append(dialog);
+    this._dialog = dialog;
+  }
+
+  // The open dialog follows the live states, as the card's does: its site stays the one it opened with.
+  protected updated(): void {
+    if (!this._dialog) return;
+    this._dialog.hass = this.hass;
+    const key = this._dialog.station.key;
+    const station = knownSites(this.hass).find((s) => s.key === key);
+    if (station) this._dialog.station = station;
   }
 
   static styles = css`
