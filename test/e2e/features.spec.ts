@@ -132,3 +132,32 @@ test('shows one row per site in the compact layout, and the title chip opens all
   await expect(page.locator('chargespot-history')).toHaveCount(0);
   expect(consoleErrors.filter((text) => /chargespot/i.test(text))).toEqual([]);
 });
+
+test('opens a site from all sites and goes back, and counts the sites in the stats', async ({
+  page,
+  consoleErrors,
+}) => {
+  await open(page, VIEW.compact);
+  await page.locator('chargespot-card .card-header .summary').click({ timeout: 60_000 });
+  const dialog = page.locator('chargespot-history dialog');
+  await expect(dialog.locator('.dialog-title')).toHaveText('E2E');
+
+  // A site's name opens its points from the history already loaded; the arrow goes back to all sites.
+  await dialog.locator('.lane-name.pick', { hasText: 'E2E Alexanderplatz' }).click();
+  await expect(dialog.locator('.dialog-title')).toHaveText('E2E Alexanderplatz');
+  await expect(dialog.locator('.lane-name')).toHaveText(['Whole site', 'Type 2 · 1', 'Type 2 · 2', 'Type 2 · 3']);
+  await dialog.getByRole('button', { name: 'All sites' }).click();
+  await expect(dialog.locator('.dialog-title')).toHaveText('E2E');
+  await expect(dialog.locator('.lane-name.pick')).toHaveCount(2);
+
+  // The stats of all sites: a ranking row per site with its legend, and the sessions so far (a fresh instance has
+  // only those already on at start-up, too few for pages; the unit tests page through more).
+  await dialog.getByRole('button', { name: 'Stats' }).click();
+  await expect(dialog.locator('.ranking .rank-name')).toHaveCount(2);
+  await expect(dialog.locator('.ranking + .legend span')).toHaveCount(4);
+  await expect(dialog.locator('.sessions .session-name').first()).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('chargespot-history')).toHaveCount(0);
+  expect(consoleErrors.filter((text) => /chargespot/i.test(text))).toEqual([]);
+});
