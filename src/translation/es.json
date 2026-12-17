@@ -11,7 +11,7 @@
       "unknown": "Desconocido",
       "no_data": "Sin datos"
     },
-    "just_freed": "recién liberado",
+    "last_status": "último: {status}",
     "outdated": "Datos desactualizados",
     "out_of_range": "fuera de alcance",
     "since": "desde hace {duration}",
@@ -91,7 +91,7 @@
     "points": "{count} puntos de carga",
     "point": "{count} punto de carga",
     "trend": "Mostrar la tendencia de puntos libres",
-    "just_freed_minutes": "Mostrar \"recién liberado\" tras estar ocupado (minutos, 0 = nunca)",
+    "just_freed_minutes": "Destacar puntos recién liberados (minutos, 0 = nunca)",
     "trend_hours": "Periodo de la tendencia y del historial (horas)",
     "point_labels": "Poner nombre a los puntos de carga",
     "distance_from": "Mostrar la distancia desde (zona, persona o vehículo)",

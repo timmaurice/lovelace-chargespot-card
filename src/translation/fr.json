@@ -11,7 +11,7 @@
       "unknown": "Inconnu",
       "no_data": "Pas de données"
     },
-    "just_freed": "tout juste libre",
+    "last_status": "dernier : {status}",
     "outdated": "Données obsolètes",
     "out_of_range": "hors d'autonomie",
     "since": "depuis {duration}",
@@ -91,7 +91,7 @@
     "points": "{count} points de recharge",
     "point": "{count} point de recharge",
     "trend": "Afficher la tendance des points libres",
-    "just_freed_minutes": "Afficher « tout juste libre » après une occupation (minutes, 0 = jamais)",
+    "just_freed_minutes": "Mettre en avant les points tout juste libérés (minutes, 0 = jamais)",
     "trend_hours": "Période de la tendance et de l'historique (heures)",
     "point_labels": "Nommer les points de recharge",
     "distance_from": "Afficher la distance depuis (zone, personne ou véhicule)",

@@ -11,7 +11,7 @@
       "unknown": "Unknown",
       "no_data": "No data"
     },
-    "just_freed": "just freed",
+    "last_status": "last: {status}",
     "outdated": "Data outdated",
     "out_of_range": "out of range",
     "since": "for {duration}",
@@ -91,7 +91,7 @@
     "points": "{count} charging points",
     "point": "{count} charging point",
     "trend": "Show free-count trend",
-    "just_freed_minutes": "Show \"just freed\" after occupied (minutes, 0 = never)",
+    "just_freed_minutes": "Highlight points just freed (minutes, 0 = never)",
     "trend_hours": "Trend and history period (hours)",
     "point_labels": "Name charging points",
     "distance_from": "Show distance from (zone, person or vehicle)",

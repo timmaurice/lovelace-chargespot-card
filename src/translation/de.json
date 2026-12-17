@@ -11,7 +11,7 @@
       "unknown": "Unbekannt",
       "no_data": "Keine Daten"
     },
-    "just_freed": "gerade frei",
+    "last_status": "zuletzt: {status}",
     "outdated": "Daten veraltet",
     "out_of_range": "außer Reichweite",
     "since": "seit {duration}",
@@ -91,7 +91,7 @@
     "points": "{count} Ladepunkte",
     "point": "{count} Ladepunkt",
     "trend": "Verlauf der freien Punkte anzeigen",
-    "just_freed_minutes": "„Gerade frei“ nach dem Belegen zeigen (Minuten, 0 = nie)",
+    "just_freed_minutes": "Frisch freie Punkte hervorheben (Minuten, 0 = nie)",
     "trend_hours": "Zeitraum für Verlauf und Historie (Stunden)",
     "point_labels": "Ladepunkte benennen",
     "distance_from": "Entfernung anzeigen von (Zone, Person oder Fahrzeug)",

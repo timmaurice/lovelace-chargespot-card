@@ -45,6 +45,8 @@ import {
   stationLevel,
   summarizeKinds,
   isPointSensor,
+  lastTold,
+  told,
   knownSites,
 } from './utils';
 import './history';
@@ -396,8 +398,16 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       const start = freed === undefined ? undefined : (reportedChange(stateObj) ?? freed);
       fresh =
         start !== undefined && Date.now() - start < (this._config.just_freed_minutes ?? JUST_FREED_MINUTES) * 60_000;
-      if (fresh) exact = formatDuration(Date.now() - start!, this.hass.language);
+      // "for 2 mins" in green beside "Available", without the word twice.
+      if (fresh) {
+        duration = localize(this.hass, 'card.since', {
+          duration: formatDuration(Date.now() - start!, this.hass.language, true),
+        });
+        exact = formatDuration(Date.now() - start!, this.hass.language);
+      }
     }
+    // No status now (the provider went quiet): what it said last, e.g. out of order while the point restarts.
+    const last = told(status) ? undefined : lastTold(this._history[entityId]);
 
     const changed = this._justChanged(entityId, status);
     return html`
@@ -431,7 +441,20 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
                 ? html`<span
                     class="since ${fresh ? 'fresh' : ''}"
                     title=${localize(this.hass, 'card.since', { duration: exact })}
-                    >${fresh ? localize(this.hass, 'card.just_freed') : duration}</span
+                    >${duration}</span
+                  >`
+                : nothing
+            }
+            ${
+              last
+                ? html`<span
+                    class="since"
+                    title=${localize(this.hass, 'card.since', {
+                      duration: formatDuration(Date.now() - Date.parse(stateObj.last_changed), this.hass.language),
+                    })}
+                    >${localize(this.hass, 'card.last_status', {
+                      status: localize(this.hass, `card.status.${last}`),
+                    })}</span
                   >`
                 : nothing
             }

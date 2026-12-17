@@ -11,7 +11,7 @@
       "unknown": "Sconosciuto",
       "no_data": "Nessun dato"
     },
-    "just_freed": "appena liberato",
+    "last_status": "ultimo: {status}",
     "outdated": "Dati non aggiornati",
     "out_of_range": "fuori autonomia",
     "since": "da {duration}",
@@ -91,7 +91,7 @@
     "points": "{count} punti di ricarica",
     "point": "{count} punto di ricarica",
     "trend": "Mostra l'andamento dei punti liberi",
-    "just_freed_minutes": "Mostra \"appena liberato\" dopo l'occupazione (minuti, 0 = mai)",
+    "just_freed_minutes": "Evidenzia i punti appena liberati (minuti, 0 = mai)",
     "trend_hours": "Periodo di andamento e cronologia (ore)",
     "point_labels": "Dai un nome ai punti di ricarica",
     "distance_from": "Mostra la distanza da (zona, persona o veicolo)",

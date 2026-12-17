@@ -1238,7 +1238,33 @@ describe('ChargeSpotCard', () => {
     await new Promise((resolve) => setTimeout(resolve));
     await card.updateComplete;
     expect(calls).toBe(1);
-    expect(card.shadowRoot!.querySelector('.since')?.textContent).toBe('gerade frei');
+    expect(card.shadowRoot!.querySelector('.since.fresh')?.textContent).toBe('seit 1 Min.');
+    card.remove();
+  });
+
+  it('names the last status a point told while it tells none, e.g. out of order before a restart', async () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'] });
+    const quiet = {
+      ...hass.states['sensor.b'],
+      state: 'unknown',
+      last_changed: new Date(now - 46 * 60_000).toISOString(),
+    };
+    const before = {
+      'sensor.b': [
+        { s: 'AVAILABLE', lu: (now - 24 * hour) / 1000 },
+        { s: 'OUTOFORDER', lu: (now - 2 * hour) / 1000 },
+        { s: 'unknown', lu: (now - 46 * 60_000) / 1000 },
+      ],
+    };
+    card.hass = { ...hass, states: { ...hass.states, 'sensor.b': quiet }, callWS: async <T>() => before as T };
+    document.body.append(card);
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    const hint = card.shadowRoot!.querySelector<HTMLElement>('.point .since')!;
+    expect(hint.textContent).toBe('zuletzt: Außer Betrieb');
+    expect(hint.title).toBe('seit 46 Min.');
+    expect(card.shadowRoot!.querySelector('.point .status')?.textContent).toBe('Keine Daten');
     card.remove();
   });
 
@@ -1267,7 +1293,7 @@ describe('ChargeSpotCard', () => {
     card.remove();
   });
 
-  it('says "gerade frei" after an occupied point became free, 5 minutes or as set', async () => {
+  it('shows in green for how long a point is free after it was occupied, 5 minutes or as set', async () => {
     const freed = (ago: number, options: Record<string, unknown>) => {
       const card = document.createElement('chargespot-card') as ChargeSpotCard;
       card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'], ...options });
@@ -1277,7 +1303,7 @@ describe('ChargeSpotCard', () => {
       return card;
     };
     for (const [ago, text] of [
-      [2 * 60_000, 'gerade frei'],
+      [2 * 60_000, 'seit 2 Min.'],
       [6 * 60_000, undefined],
     ] as const) {
       const card = freed(ago, {});
@@ -1287,7 +1313,7 @@ describe('ChargeSpotCard', () => {
     }
     // The user's own span: longer, or never.
     for (const [minutes, text] of [
-      [10, 'gerade frei'],
+      [10, 'seit 6 Min.'],
       [0, undefined],
     ] as const) {
       const card = freed(6 * 60_000, { just_freed_minutes: minutes });

@@ -434,6 +434,15 @@ export function formatDistance(km: number, language: string, imperial = false): 
  */
 export const told = (status: Availability) => status !== 'unknown' && status !== 'no_data';
 
+/** The last status a point's history told (free, occupied, out of order, closed), for one that tells none now. */
+export function lastTold(entries: { s: string; lu: number }[] = []): Availability | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const status = availability(entries[i].s);
+    if (told(status)) return status;
+  }
+  return undefined;
+}
+
 /**
  * "3 of 8 free" for the states of some points, or "status unknown" when none of them tells one: "0 of 21 free"
  * would read as full where the provider simply sends no live status (Fastned via EnBW).

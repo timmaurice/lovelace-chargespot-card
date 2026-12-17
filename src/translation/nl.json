@@ -11,7 +11,7 @@
       "unknown": "Onbekend",
       "no_data": "Geen gegevens"
     },
-    "just_freed": "net vrij",
+    "last_status": "laatst: {status}",
     "outdated": "Gegevens verouderd",
     "out_of_range": "buiten bereik",
     "since": "sinds {duration}",
@@ -91,7 +91,7 @@
     "points": "{count} laadpunten",
     "point": "{count} laadpunt",
     "trend": "Verloop van vrije punten tonen",
-    "just_freed_minutes": "\"Net vrij\" tonen na bezet (minuten, 0 = nooit)",
+    "just_freed_minutes": "Net vrijgekomen punten markeren (minuten, 0 = nooit)",
     "trend_hours": "Periode voor verloop en geschiedenis (uren)",
     "point_labels": "Laadpunten een naam geven",
     "distance_from": "Afstand tonen vanaf (zone, persoon of voertuig)",
