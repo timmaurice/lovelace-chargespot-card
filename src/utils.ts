@@ -298,9 +298,11 @@ export function groupStations(
       address,
       entityId: source,
     } = point.address ? { ...point, entityId } : (byDevice.get(deviceName(entityId)) ?? { ...point, entityId });
-    const key = address || entityId;
+    const device = hass.devices?.[hass.entities?.[source]?.device_id ?? ''];
+    // Without an address anywhere (all of a station's entities without data, as mKenfenheuer's drop their attributes),
+    // its device still holds its points together.
+    const key = address || (device?.name ? `device:${device.name}` : entityId);
     if (!stations.has(key)) {
-      const device = hass.devices?.[hass.entities?.[source]?.device_id ?? ''];
       const raw = device?.name || attrs.friendly_name || source;
       // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
       const operator = operatorName(vendorOf(hass, source)?.operator?.(hass, source));
@@ -691,8 +693,9 @@ export function freeShade(free: number): string {
 }
 
 /**
- * Per slot from `start` to `end`, time-weighted from a site's timeline: how many of its points were free (`free`) and
- * which share of those with a told status (`share`, undefined when none told one); undefined before the timeline.
+ * Per slot from `start` to `end`, time-weighted over the time a point told its status: how many of its points were
+ * free (`free`, 0 without any) and which share of those (`share`, undefined when none told one); undefined before the
+ * timeline.
  */
 export function slotAverages(
   segments: Segment[],
@@ -712,12 +715,13 @@ export function slotAverages(
       const overlap = Math.min(s.to, to) - Math.max(s.from, from);
       if (overlap <= 0) continue;
       covered += overlap;
-      free += (s.free ?? 0) * overlap;
       if (!s.total) continue;
       told += overlap;
+      free += s.free! * overlap;
       share += (s.free! / s.total) * overlap;
     }
-    return covered ? { free: free / covered, share: told ? share / told : undefined } : undefined;
+    // Both over the time some point told its status: a stretch without data is no "0 free".
+    return covered ? { free: told ? free / told : 0, share: told ? share / told : undefined } : undefined;
   });
 }
 

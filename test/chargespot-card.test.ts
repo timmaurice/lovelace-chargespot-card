@@ -293,9 +293,10 @@ describe('slotAverages', () => {
       { from: 2 * hour, to: 3 * hour, status: 'available' as const, free: 1, total: 2 },
       { from: 3 * hour, to: 4 * hour, status: 'no_data' as const, free: 0, total: 0 },
     ];
+    // The hour without data does not count as "0 free": the second slot had 1 free while it told.
     expect(slotAverages(segments, 0, 4 * hour, 2)).toEqual([
       { free: 2, share: 1 },
-      { free: 0.5, share: 0.5 },
+      { free: 1, share: 0.5 },
     ]);
     expect(slotAverages(segments, 0, 4 * hour, 4)).toEqual([
       { free: 2, share: 1 },
@@ -971,7 +972,14 @@ describe('title_summary', () => {
   });
 
   it('opens the history of all sites from the summary, one lane per site', async () => {
-    const root = await render({ title: 'Berlin', title_summary: true, entities: ['sensor.a', 'sensor.b', 'sensor.c'] });
+    // A missing entity keeps its warning but is no site: not in the count, not a lane.
+    const root = await render({
+      title: 'Berlin',
+      title_summary: true,
+      entities: ['sensor.a', 'sensor.b', 'sensor.c', 'sensor.missing'],
+    });
+    expect(root.querySelector('.card-header .summary')?.textContent?.trim()).toBe('1 von 3 frei');
+    expect(root.textContent).toContain('Entität nicht gefunden: sensor.missing');
     const card = root.host as ChargeSpotCard;
     root.querySelector<HTMLButtonElement>('.card-header .summary')!.click();
     await card.updateComplete;
@@ -1316,8 +1324,30 @@ describe('groupStations', () => {
       ['Alexanderplatz 1, 10178 Berlin', ['sensor.a', 'sensor.b', 'sensor.quiet']],
       ['Europaplatz 1, Berlin', ['sensor.c']],
     ]);
-    // Without a namesake it stays on its own.
-    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['sensor.quiet']);
+    // Without a namesake it stays with its device.
+    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['device:Alexanderplatz']);
+  });
+
+  it('keeps the points of a station together by their device while none tells an address', () => {
+    // mKenfenheuer's entities drop every attribute while the integration has no data, the station's too.
+    const silent = (id: string) => point(id, 'unavailable');
+    const ids = ['binary_sensor.gs_charge_point_1', 'binary_sensor.gs_charge_point_2'];
+    const quiet: HomeAssistant = {
+      ...hass,
+      states: { ...hass.states, ...Object.fromEntries(ids.map((id) => [id, silent(id)])) },
+      entities: {
+        ...hass.entities,
+        ...Object.fromEntries(
+          ids.map((id) => [
+            id,
+            { entity_id: id, device_id: 'gs', platform: 'enbw_chargestations', translation_key: 'charge_point' },
+          ]),
+        ),
+      },
+      devices: { ...hass.devices, gs: { id: 'gs', name: 'Geldersekade 8, 1012 BH Amsterdam, NL' } },
+    };
+    const sites = groupStations(quiet, ids);
+    expect(sites.map((s) => s.points.length)).toEqual([2]);
   });
 
   it('groups points by address, keeps order and names the site after its device', () => {
@@ -1354,6 +1384,25 @@ describe('ChargeSpotCard', () => {
     expect(link.target).toBe('_blank');
     expect(text).toContain('Entität nicht gefunden: sensor.missing');
     expect(root.querySelectorAll('.station')).toHaveLength(1);
+  });
+
+  it('warns about every missing entity of a device that has none in the states (an integration that did not load)', async () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.gone_1', 'sensor.gone_2'] });
+    card.hass = {
+      ...hass,
+      entities: {
+        ...hass.entities,
+        'sensor.gone_1': { entity_id: 'sensor.gone_1', device_id: 'g', platform: 'chargecloud' },
+        'sensor.gone_2': { entity_id: 'sensor.gone_2', device_id: 'g', platform: 'chargecloud' },
+      },
+      devices: { ...hass.devices, g: { id: 'g', name: 'Gone' } },
+    };
+    document.body.append(card);
+    await card.updateComplete;
+    const warnings = [...card.shadowRoot!.querySelectorAll('.warning')].map((w) => w.textContent?.trim());
+    expect(warnings).toEqual(['Entität nicht gefunden: sensor.gone_1', 'Entität nicht gefunden: sensor.gone_2']);
+    expect(card.shadowRoot!.querySelectorAll('.station')).toHaveLength(1);
   });
 
   it('counts occupied-since from the history, not from last_changed', async () => {
@@ -1545,6 +1594,8 @@ describe('ChargeSpotCard', () => {
     await new Promise((resolve) => setTimeout(resolve));
     await (silent.host as ChargeSpotCard).updateComplete;
     expect(bars(silent).slice(-6)).toEqual(Array(6).fill(['fill: var(--cs-unknown)', '2']));
+    // Its tooltip says there is no data, not "0 of 1 free".
+    expect(silent.querySelector('.trend rect:last-child title')?.textContent).toMatch(/: Keine Daten$/);
     delete (history as Record<string, unknown>)['sensor.c'];
   });
 
@@ -1738,8 +1789,10 @@ describe('ChargeSpotCard', () => {
     const root = await render({ entities: ['sensor.a', 'sensor.b'], plugs: ['CCS'] });
     expect(root.querySelectorAll('.point')).toHaveLength(1);
     expect(root.querySelector('.summary')?.textContent?.trim()).toBe('0 von 1 frei');
-    const none = await render({ entities: ['sensor.a', 'sensor.b'], min_power: 400 });
+    // A missing entity beside them does not hide why nothing is shown.
+    const none = await render({ entities: ['sensor.a', 'sensor.b', 'sensor.missing'], min_power: 400 });
     expect(none.textContent).toContain('Kein Ladepunkt passt zum Stecker- und Leistungsfilter.');
+    expect(none.textContent).toContain('Entität nicht gefunden: sensor.missing');
   });
 
   it("greys out a site beyond the car's range, in miles too", async () => {
@@ -2060,8 +2113,9 @@ describe('ChargeSpotCard', () => {
     expect(text).toContain('Alexanderplatz Berlin');
     expect(text).not.toContain('Bahnhof');
     expect(text).toContain('Entität nicht gefunden: sensor.missing');
-    const none = await render({ entities: ['sensor.c'], only_free: true });
+    const none = await render({ entities: ['sensor.c', 'sensor.missing'], only_free: true });
     expect(none.textContent).toContain('Gerade hat kein Standort einen freien Ladepunkt.');
+    expect(none.textContent).toContain('Entität nicht gefunden: sensor.missing');
   });
 
   it('counts hidden sites in the title and its history, and shows them on request', async () => {

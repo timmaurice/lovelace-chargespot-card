@@ -252,12 +252,17 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
             // Coloured by the share free among points with a told status, as in the dialog; grey when none told one.
             const fill = slot.share === undefined ? 'var(--cs-unknown)' : freeShade(slot.share);
             return svg`<rect style="fill: ${fill}" x=${i + 0.15} y=${20 - height} width="0.7" height=${height}>
-            <title>${localize(this.hass, 'card.trend_slot', {
-              from: time.format(start + i * width),
-              to: time.format(start + (i + 1) * width),
-              free: number.format(slot.free),
-              total,
-            })}</title>
+            <title>${
+              // A slot in which no point told its status says so, not "0 of n free".
+              slot.share === undefined
+                ? `${time.format(start + i * width)}–${time.format(start + (i + 1) * width)}: ${localize(this.hass, 'card.status.no_data')}`
+                : localize(this.hass, 'card.trend_slot', {
+                    from: time.format(start + i * width),
+                    to: time.format(start + (i + 1) * width),
+                    free: number.format(slot.free),
+                    total,
+                  })
+            }</title>
           </rect>`;
           })}
         </svg>
@@ -533,8 +538,6 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   private _renderStation(station: Station, distance?: number): TemplateResult {
-    // A missing entity has no address, so it is its own group: show the warning without a header.
-    if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
     const free = freeCount(station);
     // Points of a folded site are not drawn, but their status is tracked so unfolding shows no stale change.
     for (const p of station.points) this._justChanged(p.entityId, availability(p.stateObj?.state));
@@ -626,7 +629,6 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   /** `layout: compact`: one row per site with its name, the trend and the count; a tap opens the history. */
   private _renderCompact(station: Station, distance?: number): TemplateResult {
-    if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
     const free = freeCount(station);
     const freeChanged = this._justChanged(`site:${station.key}`, String(free));
     return html`
@@ -659,7 +661,6 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   }
 
   private _renderTile(station: Station, distance?: number): TemplateResult {
-    if (!station.points[0].stateObj) return this._renderPoint(station.points[0].entityId);
     const free = freeCount(station);
     const changed = this._justChanged(`site:${station.key}`, String(free));
     const state = [
@@ -725,7 +726,11 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     const entities = this._config.entities.filter(
       (id) => !this.hass.states[id] || pointMatches(pointState(this.hass, id)!, plugs, min_power),
     );
-    const stations = groupStations(this.hass, entities, this._config.names, this._config.spaces);
+    const groups = groupStations(this.hass, entities, this._config.names, this._config.spaces);
+    // A missing entity has no address, so it is a group of its own without a state: it shows its warning, but is no
+    // site, in the list, the title's count or the history of all sites.
+    const missing = groups.filter((s) => !s.points.some((p) => p.stateObj));
+    const stations = groups.filter((s) => !missing.includes(s));
     const origin = this._config.distance_from ? positionOf(this.hass.states[this._config.distance_from]) : undefined;
     this._range = this._config.range_entity ? rangeKm(this.hass.states[this._config.range_entity]) : undefined;
     // `only_free` hides sites from the list, not from the counts: the title's count and its history cover them all.
@@ -745,17 +750,20 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
       <ha-card .header=${title_summary ? undefined : title}>
         ${title_summary ? this._renderTitle(all.map((s) => s.station)) : nothing}
         <div class="card-content ${layout === 'tile' ? 'tiles' : layout}">
+          ${shown.map(({ station, distance }) =>
+            layout === 'tile'
+              ? this._renderTile(station, distance)
+              : layout === 'compact'
+                ? this._renderCompact(station, distance)
+                : this._renderStation(station, distance),
+          )}
           ${
-            shown.length
-              ? shown.map(({ station, distance }) =>
-                  layout === 'tile'
-                    ? this._renderTile(station, distance)
-                    : layout === 'compact'
-                      ? this._renderCompact(station, distance)
-                      : this._renderStation(station, distance),
-                )
-              : html`<div class="warning">${localize(this.hass, empty)}</div>`
+            // Nothing to show says why, unless no configured entity exists at all: the missing ones' warnings say it.
+            !shown.length && (!missing.length || this._config.entities.some((id) => this.hass.states[id]))
+              ? html`<div class="warning">${localize(this.hass, empty)}</div>`
+              : nothing
           }
+          ${missing.flatMap((s) => s.points).map((p) => this._renderPoint(p.entityId))}
           ${hidden ? this._renderHidden(hidden) : nothing}
         </div>
         ${this._renderDialog(
