@@ -7,7 +7,7 @@ name: chargespot-card-e2e
 services:
   homeassistant:
     container_name: ha-chargespot-card-e2e
-    image: ghcr.io/home-assistant/home-assistant:2026.12.2
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3
     volumes:
       - ./test/e2e/ha-config:/config
       - ./test/e2e/ha-fixture/custom_components/chargecloud:/config/custom_components/chargecloud:ro
