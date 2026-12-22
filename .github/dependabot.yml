@@ -51,6 +51,7 @@ updates:
     # HA ships a patch release almost every week; for the test container
     # the monthly release (2026.12.0, 2027.1.0, …) is enough.
     ignore:
-      - dependency-name: 'ghcr.io/home-assistant/home-assistant'
+      # Dependabot names the image without its registry; with `ghcr.io/` in front the rule never matched.
+      - dependency-name: 'home-assistant/home-assistant'
         update-types:
           - 'version-update:semver-patch'
