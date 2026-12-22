@@ -44,7 +44,7 @@
   },
   {
     "repo": "prusuino/ha_austrian_charging_stations",
-    "tested": "v1.7.7",
+    "tested": "v1.7.8",
     "names": [
       "_connector_",
       "count_total",
@@ -58,7 +58,7 @@
   },
   {
     "repo": "mbillow/ha-chargepoint",
-    "tested": "v1.4.2",
+    "tested": "v1.5.0",
     "names": [
       "public_port",
       "public_station",
