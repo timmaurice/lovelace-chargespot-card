@@ -101,8 +101,8 @@ export class ChargeSpotHistory extends LitElement {
     else if (appended !== this._history) this._history = appended;
   }
 
-  // A picked site that left the card's sites (all its points without data for a while, so it has no address) is
-  // dropped: the dialog goes back to all sites for good instead of showing them under a back arrow.
+  // A picked site that left the card's sites (its points were removed) is dropped: the dialog goes back to all sites
+  // for good instead of showing them under a back arrow.
   protected willUpdate(): void {
     if (this._picked && !this.sites?.some((s) => s.key === this._picked)) this._picked = undefined;
   }

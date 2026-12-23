@@ -1325,7 +1325,7 @@ describe('groupStations', () => {
       ['Europaplatz 1, Berlin', ['sensor.c']],
     ]);
     // Without a namesake it stays with its device.
-    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['device:Alexanderplatz']);
+    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['Alexanderplatz']);
   });
 
   it('keeps the points of a station together by their device while none tells an address', () => {
@@ -1348,6 +1348,42 @@ describe('groupStations', () => {
     };
     const sites = groupStations(quiet, ids);
     expect(sites.map((s) => s.points.length)).toEqual([2]);
+  });
+
+  it("keeps a site's name, spaces, operator and position while all its entities are without data", () => {
+    const ids = ['binary_sensor.out_charge_point_1', 'binary_sensor.out_charge_point_2'];
+    const address = 'Invalidenstraße 50, 10557 Berlin, DE';
+    const all = [...ids, 'sensor.out_operator', 'device_tracker.out_location'];
+    const keys = ['charge_point', 'charge_point', 'operator', 'location'];
+    const live: HomeAssistant = {
+      ...hass,
+      states: {
+        [ids[0]]: point(ids[0], 'off', { address, state: 'AVAILABLE' }),
+        [ids[1]]: point(ids[1], 'on', { address, state: 'OCCUPIED' }),
+        'sensor.out_operator': point('sensor.out_operator', 'Berliner Stadtwerke GmbH'),
+        'device_tracker.out_location': point('device_tracker.out_location', 'not_home', {
+          latitude: 52.528,
+          longitude: 13.372,
+        }),
+      },
+      entities: Object.fromEntries(
+        all.map((id, i) => [
+          id,
+          { entity_id: id, device_id: 'out', platform: 'enbw_chargestations', translation_key: keys[i] },
+        ]),
+      ),
+      devices: { out: { id: 'out', name: address } },
+    };
+    const outage = { ...live, states: Object.fromEntries(all.map((id) => [id, point(id, 'unavailable')])) };
+    const about = (h: HomeAssistant, names = {}) =>
+      groupStations(h, ids, names, { [address]: 1 }).map(({ points, ...station }) => [station, points.length]);
+    // A page opened during the outage: EnBW names the device by the address, so own settings still find their site.
+    expect(about(outage, { [address]: 'Office' })).toMatchObject([[{ key: address, name: 'Office', spaces: 1 }, 2]]);
+
+    const before = about(live);
+    expect(before).toMatchObject([[{ name: 'Berliner Stadtwerke', spaces: 1, latitude: 52.528 }, 2]]);
+    expect(about(outage)).toEqual(before);
+    expect(about(outage, { [address]: 'Office' })).toMatchObject([[{ name: 'Office' }, 2]]);
   });
 
   it('groups points by address, keeps order and names the site after its device', () => {
@@ -2004,6 +2040,26 @@ describe('ChargeSpotCard', () => {
     await history.updateComplete;
     await history.updateComplete;
     expect(end()).toBe('occupied');
+  });
+
+  it('keeps the dialog and the own name through an outage, and does not reopen the dialog of a site that went', async () => {
+    const names = { 'Alexanderplatz 1, 10178 Berlin': 'Office' };
+    const root = await render({ entities: ['sensor.a', 'sensor.b'], names });
+    const card = root.host as ChargeSpotCard;
+    const show = async (states: HomeAssistant['states']) => {
+      card.hass = { ...hass, states };
+      await card.updateComplete;
+      await card.updateComplete;
+      const dialog = root.querySelector('chargespot-history') as (LitElement & { station: Station }) | null;
+      return [root.querySelector('.header .name')?.textContent, dialog?.station.name];
+    };
+    root.querySelector<HTMLElement>('.summary')!.click();
+    expect(await show(hass.states)).toEqual(['Office', 'Office']);
+    const quiet = Object.fromEntries(['sensor.a', 'sensor.b'].map((id) => [id, point(id, 'unavailable')]));
+    expect(await show(quiet)).toEqual(['Office', 'Office']);
+    // The entities themselves are gone: the dialog closes and stays closed.
+    expect(await show({})).toEqual([undefined, undefined]);
+    expect(await show(hass.states)).toEqual(['Office', undefined]);
   });
 
   it('opens the history dialog from the trend in the site header', async () => {

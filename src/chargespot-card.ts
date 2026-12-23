@@ -146,6 +146,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   // the full fetch every few minutes stays the reference, without a query per change.
   protected updated(): void {
     if (!this.hass || !this._config) return;
+    // A dialog whose site is gone is closed for good, not opened again by itself when the site comes back.
+    if (this._dialog && !this.shadowRoot!.querySelector('chargespot-history')) this._dialog = undefined;
     if (!this._historyAt) {
       this._fetchHistory();
       return;

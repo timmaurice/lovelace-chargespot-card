@@ -261,6 +261,14 @@ export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
 }
 
 /**
+ * What each point last told about its site. An outage or a restart drops the attributes, and with the address would
+ * go the site's own name and parking spaces, which are keyed by it, and its open dialog.
+ * shortcut: lost on a page reload, so a page opened during an outage has only the device's name; keep it in
+ * localStorage if that matters.
+ */
+const lastSites = new Map<string, { attrs: HassEntity['attributes']; address: string; operator?: string }>();
+
+/**
  * Groups the configured charging points by the site they stand at, keeping the configured order.
  * Points without an address each get their own group.
  */
@@ -284,7 +292,10 @@ export function groupStations(
     const attrs = typeof own.address !== 'string' ? { ...deviceSite(entityId), ...own } : own;
     const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
     const city = [attrs.postal_code, attrs.city].filter(Boolean).join(' ');
-    return { entityId, stateObj, attrs, address: [street, city].filter(Boolean).join(', ') };
+    const address = [street, city].filter(Boolean).join(', ');
+    const site = { attrs, address, operator: operatorName(vendorOf(hass, entityId)?.operator?.(hass, entityId)) };
+    if (address) lastSites.set(entityId, site);
+    return { entityId, stateObj, ...((!address && stateObj && lastSites.get(entityId)) || site) };
   });
   // A point without data whose whole location has none either (Public EV Chargers makes a device per location, and
   // a site can be several) still belongs with its site: the point of another location on a device of the same name.
@@ -297,19 +308,19 @@ export function groupStations(
     const {
       attrs,
       address,
+      operator,
       entityId: source,
     } = point.address ? { ...point, entityId } : (byDevice.get(deviceName(entityId)) ?? { ...point, entityId });
     const device = deviceOf(hass, source);
     // Without an address anywhere (all of a station's entities without data, as mKenfenheuer's drop their attributes),
-    // its device still holds its points together.
-    const key = address || (device?.name ? `device:${device.name}` : entityId);
+    // its device still holds its points together. EnBW's devices are named by the address, so own names still fit.
+    const key = address || device?.name || entityId;
     if (!stations.has(key)) {
       const raw = device?.name || attrs.friendly_name || source;
-      // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
-      const operator = operatorName(vendorOf(hass, source)?.operator?.(hass, source));
       // Only the point's own provider tidies its name: another's rule can cut a real word. Without one, all try.
       const vendor = vendorOf(hass, source);
       const tidied = vendor ? vendor.siteName?.(raw).trim() || raw : cleanSiteName(raw);
+      // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
       const shown = device?.name_by_user || operator || tidied;
       // Own names are keyed by the site's address, which stays unique when two sites share a name.
       const name = names[key] ?? shown;
