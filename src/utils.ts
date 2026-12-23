@@ -71,10 +71,15 @@ export const PLUG_LABELS = Object.values(PLUGS).map((p) => p.label);
 /** A connector's plug name, e.g. "CCS"; an unknown standard keeps its raw name. */
 const plugLabel = (c: Connector) => PLUGS[c.standard ?? '']?.label ?? c.standard ?? '';
 
-/** Whether a point has one connector with one of the wanted plugs and at least the minimum power. */
+/**
+ * Whether a point has one connector with one of the wanted plugs and at least the minimum power. One that tells no
+ * connectors matches: Home Assistant drops the attributes of an unavailable point, and an outage must not hide it.
+ */
 export function pointMatches(stateObj: HassEntity, plugs: string[] = [], minPower = 0): boolean {
   if (!plugs.length && !minPower) return true;
-  return connectorsOf(stateObj).some(
+  const connectors = connectorsOf(stateObj);
+  if (!connectors.length) return true;
+  return connectors.some(
     (c) => (!plugs.length || plugs.includes(plugLabel(c))) && (!minPower || Number(c.max_power) >= minPower),
   );
 }

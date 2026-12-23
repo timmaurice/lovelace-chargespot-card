@@ -1795,6 +1795,31 @@ describe('ChargeSpotCard', () => {
     expect(none.textContent).toContain('Entität nicht gefunden: sensor.missing');
   });
 
+  it('keeps a point without data in a filtered card, as "no data"', async () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({
+      type: 'custom:chargespot-card',
+      entities: ['sensor.a', 'sensor.b', 'sensor.quiet'],
+      min_power: 100,
+    });
+    // Unavailable: Home Assistant drops the connectors with every other attribute of the integration.
+    card.hass = {
+      ...hass,
+      states: { ...hass.states, 'sensor.quiet': point('sensor.quiet', 'unavailable') },
+      entities: {
+        ...hass.entities,
+        'sensor.quiet': { entity_id: 'sensor.quiet', device_id: 'd3', platform: 'chargecloud' },
+      },
+      devices: { ...hass.devices, d3: { id: 'd3', name: 'Alexanderplatz' } },
+    };
+    document.body.append(card);
+    await card.updateComplete;
+    const root = card.shadowRoot!;
+    // The 22 kW point tells its power and stays out.
+    expect([...root.querySelectorAll('.point .status')].map((s) => s.textContent)).toEqual(['Belegt', 'Keine Daten']);
+    expect(root.querySelector('.summary')?.textContent?.trim()).toBe('0 von 2 frei');
+  });
+
   it("greys out a site beyond the car's range, in miles too", async () => {
     expect(rangeKm(point('sensor.range', '10', { unit_of_measurement: 'mi' }))).toBeCloseTo(16.09, 2);
     expect(rangeKm(point('sensor.range', 'unavailable'))).toBeUndefined();
