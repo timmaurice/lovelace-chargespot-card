@@ -2137,7 +2137,10 @@ describe('ChargeSpotCard', () => {
     };
     root.querySelector<HTMLElement>('.summary')!.click();
     expect(await show(hass.states)).toEqual(['Office', 'Office']);
-    const quiet = Object.fromEntries(['sensor.a', 'sensor.b'].map((id) => [id, point(id, 'unavailable')]));
+    const last_changed = new Date().toISOString();
+    const quiet = Object.fromEntries(
+      ['sensor.a', 'sensor.b'].map((id) => [id, { ...point(id, 'unavailable'), last_changed }]),
+    );
     expect(await show(quiet)).toEqual(['Office', 'Office']);
     // The entities themselves are gone: the dialog closes and stays closed.
     expect(await show({})).toEqual([undefined, undefined]);
