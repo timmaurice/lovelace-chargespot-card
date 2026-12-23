@@ -869,6 +869,13 @@ describe('closed hours in the history (mKenfenheuer/enbw_chargestations)', () =>
     ]);
   });
 
+  it('says nothing about how full the garage is while it is closed', async () => {
+    const answer = await queryHistory({ ...garage, callWS: async <T>() => rows() as T }, [ids.a], hour);
+    const full = hourlyFull(siteSegments(answer, [ids.a], at(1, 7) * 1000, at(3, 23) * 1000));
+    expect([23, 0, 3, 6].map((h) => full[h])).toEqual(Array(4).fill(undefined));
+    expect(full[12]).toBeCloseTo(0.75);
+  });
+
   it('adds a closing station to the history the card holds as closed, not as a car', () => {
     const closing = { ...garage, states: { ...garage.states } };
     closing.states[ids.a] = { ...garage.states[ids.a], last_changed: new Date(at(3, 22) * 1000).toISOString() };

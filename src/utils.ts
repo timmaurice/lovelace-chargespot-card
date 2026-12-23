@@ -745,13 +745,14 @@ export function slotAverages(
 
 /**
  * Per weekday (Monday first) and hour of the day, local time, from a site's timeline: the average share of its
- * points that were free, the share of the time none was, and how long it had told data (ms); undefined without.
+ * points that were free, the share of the time none was, and how long it had told data (ms); undefined without. Hours
+ * the site was closed count as without: it was neither full nor free then.
  */
 export function weekHours(segments: Segment[]): ({ free: number; full: number; known: number } | undefined)[][] {
   const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
   const [known, free, full] = [grid(), grid(), grid()];
   for (const s of segments) {
-    if (!s.total) continue;
+    if (!s.total || s.status === 'closed') continue;
     for (let t = s.from; t < s.to;) {
       const d = new Date(t);
       const [day, hour] = [(d.getDay() + 6) % 7, d.getHours()];
