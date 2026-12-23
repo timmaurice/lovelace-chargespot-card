@@ -29,6 +29,7 @@ import {
   supportedSensors,
   knownSites,
   queryHistory,
+  appendChanges,
   bridgeRestarts,
   siteSegments,
   weekHours,
@@ -802,6 +803,87 @@ describe('EnBW Charge Stations (mKenfenheuer/enbw_chargestations)', () => {
   });
 });
 
+describe('closed hours in the history (mKenfenheuer/enbw_chargestations)', () => {
+  // A garage open from 7 to 22 o'clock, as the recorder keeps it: on and off only, the station's "Open now" sensor
+  // written 0.1 ms before its points in the same run.
+  const ids = { a: 'binary_sensor.gar_charge_point_1', b: 'binary_sensor.gar_charge_point_2' };
+  const open = 'binary_sensor.gar_open_now';
+  const at = (day: number, h: number) => new Date(2026, 11, day, h).getTime() / 1000;
+  const gap = 0.0001;
+  const row = (s: string, lu: number) => ({ s, lu });
+  const rows = () => ({
+    [open]: [1, 2, 3].flatMap((day) => [row('on', at(day, 7)), row('off', at(day, 22))]),
+    // One car a day for 45 minutes; free otherwise, but on every night, as the station is closed.
+    [ids.a]: [1, 2, 3].flatMap((day) => [
+      row('off', at(day, 7) + gap),
+      row('on', at(day, 12)),
+      row('off', at(day, 12) + 45 * 60),
+      row('on', at(day, 22) + gap),
+    ]),
+    // A car that stays over the first night: no row at closing and opening, as the point stays on.
+    [ids.b]: [
+      row('off', at(1, 7) + gap),
+      row('on', at(1, 20)),
+      row('off', at(2, 9)),
+      row('on', at(2, 22) + gap),
+      row('off', at(3, 7) + gap),
+    ],
+  });
+  const garage: HomeAssistant = {
+    ...hass,
+    states: {
+      [ids.a]: point(ids.a, 'on', { state: 'AVAILABLE' }),
+      [ids.b]: point(ids.b, 'on', { state: 'AVAILABLE' }),
+      [open]: point(open, 'off'),
+    },
+    entities: Object.fromEntries(
+      [ids.a, ids.b, open].map((id) => [
+        id,
+        {
+          entity_id: id,
+          device_id: 'gar',
+          platform: 'enbw_chargestations',
+          translation_key: id === open ? 'station_open' : 'charge_point',
+        },
+      ]),
+    ),
+    devices: { gar: { id: 'gar', name: 'Invalidenstraße 50, 10557 Berlin, DE' } },
+  };
+
+  it('counts the cars as sessions, not the closed nights', async () => {
+    let asked: unknown;
+    const callWS = async <T>(message: object) => {
+      asked = (message as { entity_ids: string[] }).entity_ids;
+      return rows() as T;
+    };
+    const answer = await queryHistory({ ...garage, callWS }, Object.values(ids), hour);
+    expect(asked).toEqual([ids.a, ids.b, open]);
+    expect(Object.keys(answer)).toEqual(Object.values(ids));
+    expect(occupations(answer[ids.a]).map((ms) => ms / 60_000)).toEqual([45, 45, 45]);
+    // Free again at 7: the opening itself is no session of a fraction of a millisecond.
+    expect(answer[ids.a].slice(3, 6).map((e) => availability(e.s))).toEqual(['closed', 'available', 'occupied']);
+    // Nobody can tell whether the car stayed: closed for the night, occupied before and after.
+    expect(sessions(answer[ids.b])).toEqual([
+      { start: at(1, 20) * 1000, end: at(1, 22) * 1000 },
+      { start: at(2, 7) * 1000, end: at(2, 9) * 1000 },
+    ]);
+  });
+
+  it('says nothing about how full the garage is while it is closed', async () => {
+    const answer = await queryHistory({ ...garage, callWS: async <T>() => rows() as T }, [ids.a], hour);
+    const full = hourlyFull(siteSegments(answer, [ids.a], at(1, 7) * 1000, at(3, 23) * 1000));
+    expect([23, 0, 3, 6].map((h) => full[h])).toEqual(Array(4).fill(undefined));
+    expect(full[12]).toBeCloseTo(0.75);
+  });
+
+  it('adds a closing station to the history the card holds as closed, not as a car', () => {
+    const closing = { ...garage, states: { ...garage.states } };
+    closing.states[ids.a] = { ...garage.states[ids.a], last_changed: new Date(at(3, 22) * 1000).toISOString() };
+    const held = { [ids.a]: [row('AVAILABLE', at(3, 7))] };
+    expect(appendChanges(closing, held, [ids.a])?.[ids.a].map((e) => e.s)).toEqual(['AVAILABLE', 'CLOSED']);
+  });
+});
+
 describe('ChargePoint (mbillow/ha-chargepoint)', () => {
   // One binary sensor per port, on while free; the raw status is an attribute, the address sits on the station.
   const port = (n: number, on: boolean, attributes: Record<string, unknown>) =>
@@ -1325,7 +1407,7 @@ describe('groupStations', () => {
       ['Europaplatz 1, Berlin', ['sensor.c']],
     ]);
     // Without a namesake it stays with its device.
-    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['device:Alexanderplatz']);
+    expect(groupStations(quiet, ['sensor.quiet']).map((s) => s.key)).toEqual(['Alexanderplatz']);
   });
 
   it('keeps the points of a station together by their device while none tells an address', () => {
@@ -1348,6 +1430,42 @@ describe('groupStations', () => {
     };
     const sites = groupStations(quiet, ids);
     expect(sites.map((s) => s.points.length)).toEqual([2]);
+  });
+
+  it("keeps a site's name, spaces, operator and position while all its entities are without data", () => {
+    const ids = ['binary_sensor.out_charge_point_1', 'binary_sensor.out_charge_point_2'];
+    const address = 'Invalidenstraße 50, 10557 Berlin, DE';
+    const all = [...ids, 'sensor.out_operator', 'device_tracker.out_location'];
+    const keys = ['charge_point', 'charge_point', 'operator', 'location'];
+    const live: HomeAssistant = {
+      ...hass,
+      states: {
+        [ids[0]]: point(ids[0], 'off', { address, state: 'AVAILABLE' }),
+        [ids[1]]: point(ids[1], 'on', { address, state: 'OCCUPIED' }),
+        'sensor.out_operator': point('sensor.out_operator', 'Berliner Stadtwerke GmbH'),
+        'device_tracker.out_location': point('device_tracker.out_location', 'not_home', {
+          latitude: 52.528,
+          longitude: 13.372,
+        }),
+      },
+      entities: Object.fromEntries(
+        all.map((id, i) => [
+          id,
+          { entity_id: id, device_id: 'out', platform: 'enbw_chargestations', translation_key: keys[i] },
+        ]),
+      ),
+      devices: { out: { id: 'out', name: address } },
+    };
+    const outage = { ...live, states: Object.fromEntries(all.map((id) => [id, point(id, 'unavailable')])) };
+    const about = (h: HomeAssistant, names = {}) =>
+      groupStations(h, ids, names, { [address]: 1 }).map(({ points, ...station }) => [station, points.length]);
+    // A page opened during the outage: EnBW names the device by the address, so own settings still find their site.
+    expect(about(outage, { [address]: 'Office' })).toMatchObject([[{ key: address, name: 'Office', spaces: 1 }, 2]]);
+
+    const before = about(live);
+    expect(before).toMatchObject([[{ name: 'Berliner Stadtwerke', spaces: 1, latitude: 52.528 }, 2]]);
+    expect(about(outage)).toEqual(before);
+    expect(about(outage, { [address]: 'Office' })).toMatchObject([[{ name: 'Office' }, 2]]);
   });
 
   it('groups points by address, keeps order and names the site after its device', () => {
@@ -1795,6 +1913,31 @@ describe('ChargeSpotCard', () => {
     expect(none.textContent).toContain('Entität nicht gefunden: sensor.missing');
   });
 
+  it('keeps a point without data in a filtered card, as "no data"', async () => {
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({
+      type: 'custom:chargespot-card',
+      entities: ['sensor.a', 'sensor.b', 'sensor.quiet'],
+      min_power: 100,
+    });
+    // Unavailable: Home Assistant drops the connectors with every other attribute of the integration.
+    card.hass = {
+      ...hass,
+      states: { ...hass.states, 'sensor.quiet': point('sensor.quiet', 'unavailable') },
+      entities: {
+        ...hass.entities,
+        'sensor.quiet': { entity_id: 'sensor.quiet', device_id: 'd3', platform: 'chargecloud' },
+      },
+      devices: { ...hass.devices, d3: { id: 'd3', name: 'Alexanderplatz' } },
+    };
+    document.body.append(card);
+    await card.updateComplete;
+    const root = card.shadowRoot!;
+    // The 22 kW point tells its power and stays out.
+    expect([...root.querySelectorAll('.point .status')].map((s) => s.textContent)).toEqual(['Belegt', 'Keine Daten']);
+    expect(root.querySelector('.summary')?.textContent?.trim()).toBe('0 von 2 frei');
+  });
+
   it("greys out a site beyond the car's range, in miles too", async () => {
     expect(rangeKm(point('sensor.range', '10', { unit_of_measurement: 'mi' }))).toBeCloseTo(16.09, 2);
     expect(rangeKm(point('sensor.range', 'unavailable'))).toBeUndefined();
@@ -1979,6 +2122,29 @@ describe('ChargeSpotCard', () => {
     await history.updateComplete;
     await history.updateComplete;
     expect(end()).toBe('occupied');
+  });
+
+  it('keeps the dialog and the own name through an outage, and does not reopen the dialog of a site that went', async () => {
+    const names = { 'Alexanderplatz 1, 10178 Berlin': 'Office' };
+    const root = await render({ entities: ['sensor.a', 'sensor.b'], names });
+    const card = root.host as ChargeSpotCard;
+    const show = async (states: HomeAssistant['states']) => {
+      card.hass = { ...hass, states };
+      await card.updateComplete;
+      await card.updateComplete;
+      const dialog = root.querySelector('chargespot-history') as (LitElement & { station: Station }) | null;
+      return [root.querySelector('.header .name')?.textContent, dialog?.station.name];
+    };
+    root.querySelector<HTMLElement>('.summary')!.click();
+    expect(await show(hass.states)).toEqual(['Office', 'Office']);
+    const last_changed = new Date().toISOString();
+    const quiet = Object.fromEntries(
+      ['sensor.a', 'sensor.b'].map((id) => [id, { ...point(id, 'unavailable'), last_changed }]),
+    );
+    expect(await show(quiet)).toEqual(['Office', 'Office']);
+    // The entities themselves are gone: the dialog closes and stays closed.
+    expect(await show({})).toEqual([undefined, undefined]);
+    expect(await show(hass.states)).toEqual(['Office', undefined]);
   });
 
   it('opens the history dialog from the trend in the site header', async () => {
@@ -2347,6 +2513,31 @@ describe('ChargeSpotBadge', () => {
     expect(text(await badge({ spaces: 1 }))).toBe('Alexanderplatz Berlin 0 von 1 frei');
     // Half free: the icon is mostly yellow, like the card's bars.
     expect(root.querySelector('.badge')!.getAttribute('style')).toContain('var(--cs-occupied) 66.7%');
+  });
+
+  it('renders again only for its own site, and for a point that turns out to stand there', async () => {
+    const el = new ChargeSpotBadge();
+    el.setConfig({ type: 'custom:chargespot-badge', entity: 'sensor.b' });
+    const cloud = (id: string) => ({ [id]: { entity_id: id, platform: 'chargecloud' } });
+    const house: HomeAssistant = {
+      ...hass,
+      states: { ...hass.states, 'sensor.late': point('sensor.late', 'unavailable') },
+      entities: { ...hass.entities, ...cloud('sensor.c'), ...cloud('sensor.late') },
+    };
+    el.hass = house;
+    document.body.append(el);
+    await el.updateComplete;
+    const renders = vi.spyOn(el as unknown as { render(): unknown }, 'render');
+    const change = async (state: HassEntity) => {
+      el.hass = { ...el.hass, states: { ...el.hass.states, [state.entity_id]: state } };
+      await el.updateComplete;
+      return renders.mock.calls.length;
+    };
+    // Another site's point, then one of its own, then one that had no data (and no address) until now.
+    expect(await change({ ...hass.states['sensor.c'], state: 'AVAILABLE' })).toBe(0);
+    expect(await change({ ...hass.states['sensor.a'], state: 'CHARGING' })).toBe(1);
+    expect(await change(point('sensor.late', 'AVAILABLE', site))).toBe(2);
+    expect(text(el.shadowRoot!)).toBe('Alexanderplatz Berlin 1 von 3 frei');
   });
 
   it('takes an own name, can hide it, and warns about a missing entity', async () => {

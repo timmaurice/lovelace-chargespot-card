@@ -1,7 +1,11 @@
-import type { Vendor } from '../types.js';
+import type { HomeAssistant, Vendor } from '../types.js';
 import { enbw } from './enbw.js';
 import { siblings } from './shared/device.js';
 import { connectorFromName } from './shared/plugNames.js';
+
+/** The station's "Open now" sensor. */
+const openSensor = (hass: HomeAssistant, entityId: string) =>
+  siblings(hass, entityId).find((e) => e.translation_key === 'station_open')?.entity_id;
 
 /**
  * EnBW Charge Stations (mKenfenheuer/enbw_chargestations, domain `enbw_chargestations`): the same EnBW data as
@@ -13,12 +17,13 @@ export const enbwChargestations: Vendor = {
   platform: 'enbw_chargestations',
   domain: 'binary_sensor',
   isPoint: (entry) => entry.translation_key === 'charge_point',
-  // On is occupied, out of order or closed: the history knows occupied and free, not out of order.
+  // On is occupied, out of order or closed: the history knows occupied, free and closed (from the station's sensor),
+  // not out of order: that is only in the attributes, and a busy point that breaks makes no new history entry.
   onOff: ['OCCUPIED', 'AVAILABLE'],
+  openSensor,
   // The operator's status, or closed while the station's "Open now" sensor says it is (its points then say on).
   status: ({ state }, hass, entityId) => {
-    const open = siblings(hass, entityId).find((e) => e.translation_key === 'station_open');
-    if (open && hass.states[open.entity_id]?.state === 'off') return 'CLOSED';
+    if (hass.states[openSensor(hass, entityId) ?? '']?.state === 'off') return 'CLOSED';
     return typeof state === 'string' ? state : undefined;
   },
   connectors: ({ plugTypeName, maxPowerInKw }) =>

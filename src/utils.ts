@@ -10,11 +10,7 @@ import {
 } from './types.js';
 import { localize } from './localize';
 import { VENDORS } from './vendors/index.js';
-import { siblings } from './vendors/shared/device.js';
-
-export type { Availability };
-
-export const SUPPORTED_PLATFORMS: readonly string[] = VENDORS.map((v) => v.platform);
+import { deviceOf, siblings } from './vendors/shared/device.js';
 
 /** Whether an entity is one charging point of a supported integration. */
 export function isPointSensor(entry?: HassEntityRegistryDisplayEntry): boolean {
@@ -75,10 +71,15 @@ export const PLUG_LABELS = Object.values(PLUGS).map((p) => p.label);
 /** A connector's plug name, e.g. "CCS"; an unknown standard keeps its raw name. */
 const plugLabel = (c: Connector) => PLUGS[c.standard ?? '']?.label ?? c.standard ?? '';
 
-/** Whether a point has one connector with one of the wanted plugs and at least the minimum power. */
+/**
+ * Whether a point has one connector with one of the wanted plugs and at least the minimum power. One that tells no
+ * connectors matches: Home Assistant drops the attributes of an unavailable point, and an outage must not hide it.
+ */
 export function pointMatches(stateObj: HassEntity, plugs: string[] = [], minPower = 0): boolean {
   if (!plugs.length && !minPower) return true;
-  return connectorsOf(stateObj).some(
+  const connectors = connectorsOf(stateObj);
+  if (!connectors.length) return true;
+  return connectors.some(
     (c) => (!plugs.length || plugs.includes(plugLabel(c))) && (!minPower || Number(c.max_power) >= minPower),
   );
 }
@@ -260,14 +261,23 @@ export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
 }
 
 /**
- * Groups the configured charging points by the site they stand at, keeping the configured order.
- * Points without an address each get their own group.
+ * What each point last told about its site. An outage or a restart drops the attributes, and with the address would
+ * go the site's own name and parking spaces, which are keyed by it, and its open dialog.
+ * shortcut: lost on a page reload, so a page opened during an outage has only the device's name; keep it in
+ * localStorage if that matters.
+ */
+const lastSites = new Map<string, { attrs: HassEntity['attributes']; address: string; operator?: string }>();
+
+/**
+ * Groups the configured charging points by the site they stand at, keeping the configured order; points that are not
+ * `wanted` are left out. Points without an address each get their own group.
  */
 export function groupStations(
   hass: HomeAssistant,
   entityIds: string[],
   names: Record<string, string> = {},
   spaces: Record<string, number> = {},
+  wanted: (stateObj: HassEntity) => boolean = () => true,
 ): Station[] {
   const stations = new Map<string, Station>();
   // EnBW keeps the address and position on the station's own entity, not on its points: look on the device.
@@ -277,17 +287,21 @@ export function groupStations(
     );
     return sibling ? hass.states[sibling.entity_id].attributes : {};
   };
-  const found = entityIds.map((entityId) => {
+  const found = entityIds.flatMap((entityId) => {
     const stateObj = pointState(hass, entityId);
+    if (stateObj && !wanted(stateObj)) return [];
     const own = stateObj?.attributes ?? {};
     const attrs = typeof own.address !== 'string' ? { ...deviceSite(entityId), ...own } : own;
     const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
     const city = [attrs.postal_code, attrs.city].filter(Boolean).join(' ');
-    return { entityId, stateObj, attrs, address: [street, city].filter(Boolean).join(', ') };
+    const address = [street, city].filter(Boolean).join(', ');
+    const site = { attrs, address, operator: operatorName(vendorOf(hass, entityId)?.operator?.(hass, entityId)) };
+    if (address) lastSites.set(entityId, site);
+    return { entityId, stateObj, ...((!address && stateObj && lastSites.get(entityId)) || site) };
   });
   // A point without data whose whole location has none either (Public EV Chargers makes a device per location, and
   // a site can be several) still belongs with its site: the point of another location on a device of the same name.
-  const deviceName = (entityId: string) => hass.devices?.[hass.entities?.[entityId]?.device_id ?? '']?.name ?? '';
+  const deviceName = (entityId: string) => deviceOf(hass, entityId)?.name ?? '';
   const byDevice = new Map(
     found.filter((f) => f.address && deviceName(f.entityId)).map((f) => [deviceName(f.entityId), f]),
   );
@@ -296,19 +310,19 @@ export function groupStations(
     const {
       attrs,
       address,
+      operator,
       entityId: source,
     } = point.address ? { ...point, entityId } : (byDevice.get(deviceName(entityId)) ?? { ...point, entityId });
-    const device = hass.devices?.[hass.entities?.[source]?.device_id ?? ''];
+    const device = deviceOf(hass, source);
     // Without an address anywhere (all of a station's entities without data, as mKenfenheuer's drop their attributes),
-    // its device still holds its points together.
-    const key = address || (device?.name ? `device:${device.name}` : entityId);
+    // its device still holds its points together. EnBW's devices are named by the address, so own names still fit.
+    const key = address || device?.name || entityId;
     if (!stations.has(key)) {
       const raw = device?.name || attrs.friendly_name || source;
-      // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
-      const operator = operatorName(vendorOf(hass, source)?.operator?.(hass, source));
       // Only the point's own provider tidies its name: another's rule can cut a real word. Without one, all try.
       const vendor = vendorOf(hass, source);
       const tidied = vendor ? vendor.siteName?.(raw).trim() || raw : cleanSiteName(raw);
+      // A device name the user set in Home Assistant is taken as is; the provider's gets tidied up.
       const shown = device?.name_by_user || operator || tidied;
       // Own names are keyed by the site's address, which stays unique when two sites share a name.
       const name = names[key] ?? shown;
@@ -342,8 +356,7 @@ export function groupStations(
  */
 export function evseId(hass: HomeAssistant, entityId: string, stateObj?: HassEntity): string | undefined {
   if (typeof stateObj?.attributes.evse_id === 'string') return stateObj.attributes.evse_id;
-  const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
-  return device?.identifiers?.find(([domain]) => domain === 'chargecloud')?.[1];
+  return deviceOf(hass, entityId)?.identifiers?.find(([domain]) => domain === 'chargecloud')?.[1];
 }
 
 /**
@@ -417,7 +430,7 @@ export function describePoint(
  */
 function ownName(stateObj: HassEntity, hass?: HomeAssistant): string {
   const name = stateObj.attributes.friendly_name || stateObj.entity_id;
-  const device = hass?.devices?.[hass.entities?.[stateObj.entity_id]?.device_id ?? ''];
+  const device = deviceOf(hass, stateObj.entity_id);
   const prefix = device?.name_by_user || device?.name;
   return prefix && name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length).trim() : name;
 }
@@ -653,8 +666,13 @@ export function siteSegments(
   end: number,
   spaces?: number,
 ): Segment[] {
+  // Of the entries before `start` only the last one counts: the card may hold a week for a day's bars.
   const events = entityIds
-    .flatMap((id) => (history[id] ?? []).map((e) => ({ id, t: e.lu * 1000, s: e.s })))
+    .flatMap((id) => {
+      const entries = history[id] ?? [];
+      const first = entries.findIndex((_, i) => !(entries[i + 1]?.lu * 1000 <= start));
+      return entries.slice(Math.max(first, 0)).map((e) => ({ id, t: e.lu * 1000, s: e.s }));
+    })
     .sort((a, b) => a.t - b.t);
   // Per status how many points have it now: an event moves only its own point's count, so a site's level is a
   // lookup, not a pass over all its points.
@@ -727,13 +745,14 @@ export function slotAverages(
 
 /**
  * Per weekday (Monday first) and hour of the day, local time, from a site's timeline: the average share of its
- * points that were free, the share of the time none was, and how long it had told data (ms); undefined without.
+ * points that were free, the share of the time none was, and how long it had told data (ms); undefined without. Hours
+ * the site was closed count as without: it was neither full nor free then.
  */
 export function weekHours(segments: Segment[]): ({ free: number; full: number; known: number } | undefined)[][] {
   const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
   const [known, free, full] = [grid(), grid(), grid()];
   for (const s of segments) {
-    if (!s.total) continue;
+    if (!s.total || s.status === 'closed') continue;
     for (let t = s.from; t < s.to;) {
       const d = new Date(t);
       const [day, hour] = [(d.getDay() + 6) % 7, d.getHours()];
@@ -943,8 +962,29 @@ export function bridgeRestarts(entries: { s: string; lu: number }[]): { s: strin
 }
 
 /**
+ * A point's occupied stretches as closed while its station was: `open` is the history of its "open now" sensor. The
+ * integration writes that sensor and the points in one go, a fraction of a millisecond apart: a status that lasts
+ * less than a second is that gap, not a car.
+ */
+function withClosedHours(entries: { s: string; lu: number }[], open: { s: string; lu: number }[]) {
+  const result: { s: string; lu: number }[] = [];
+  let own: string | undefined;
+  let closed = false;
+  const rows = [...open.map((e) => ({ ...e, station: true })), ...entries.map((e) => ({ ...e, station: false }))];
+  for (const { s, lu, station } of rows.sort((a, b) => a.lu - b.lu)) {
+    if (station) closed = s === 'off';
+    else own = s;
+    if (own === undefined) continue;
+    if (result.length && lu - result[result.length - 1].lu < 1) result.pop();
+    const status = closed && availability(own) === 'occupied' ? 'CLOSED' : own;
+    if (result[result.length - 1]?.s !== status) result.push({ s: status, lu });
+  }
+  return result;
+}
+
+/**
  * The history with the points' current states added where they changed after its last entry, in the form
- * `queryHistory` gives (on/off mapped per provider); the same object when nothing changed. Undefined when a point
+ * `queryHistory` gives (on/off mapped per provider, closed hours told apart); the same object when nothing changed. Undefined when a point
  * changed but shows the status of its last entry again (a car swap in between): only a new fetch has the change.
  */
 export function appendChanges(
@@ -960,7 +1000,9 @@ export function appendChanges(
     const entries = history[id] ?? [];
     if (entries.length && lu <= entries[entries.length - 1].lu) continue;
     const vendor = vendorOf(hass, id);
-    const s = vendor?.onOff ? fromOnOff(vendor, stateObj.state) : stateObj.state;
+    const own = fromOnOff(vendor, stateObj.state);
+    const closed = hass.states[vendor?.openSensor?.(hass, id) ?? '']?.state === 'off';
+    const s = closed && availability(own) === 'occupied' ? 'CLOSED' : own;
     if (entries.length && s === entries[entries.length - 1].s) return undefined;
     if (next === history) next = { ...history };
     next[id] = [...entries, { s, lu }];
@@ -968,19 +1010,26 @@ export function appendChanges(
   return next;
 }
 
-/** Home Assistant's history API, without attributes: only the states are needed. Restart gaps are bridged. */
+/**
+ * Home Assistant's history API, without attributes: only the states are needed. Restart gaps are bridged, and the
+ * hours a station was closed told apart from occupied where it has a sensor for them.
+ */
 export async function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
+  const openSensors = new Map(entityIds.map((id) => [id, vendorOf(hass, id)?.openSensor?.(hass, id)]));
   const history = await hass.callWS<HistoryStates>({
     type: 'history/history_during_period',
     start_time: new Date(Date.now() - periodMs).toISOString(),
-    entity_ids: entityIds,
+    entity_ids: [...new Set([...entityIds, ...openSensors.values()])].filter((id) => id !== undefined),
     minimal_response: true,
     no_attributes: true,
   });
-  for (const [entityId, entries] of Object.entries(history)) {
+  const points: HistoryStates = {};
+  for (const entityId of entityIds) {
+    if (!history[entityId]) continue;
     const vendor = vendorOf(hass, entityId);
-    if (vendor?.onOff) for (const entry of entries) entry.s = fromOnOff(vendor, entry.s);
-    history[entityId] = bridgeRestarts(entries);
+    const entries = history[entityId].map((entry) => ({ ...entry, s: fromOnOff(vendor, entry.s) }));
+    const open = history[openSensors.get(entityId) ?? ''] ?? [];
+    points[entityId] = bridgeRestarts(open.some((e) => e.s === 'off') ? withClosedHours(entries, open) : entries);
   }
-  return history;
+  return points;
 }

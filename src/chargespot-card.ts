@@ -32,7 +32,6 @@ import {
   mapUrl,
   navUrl,
   pointMatches,
-  pointState,
   positionOf,
   rangeKm,
   queryHistory,
@@ -146,6 +145,8 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
   // the full fetch every few minutes stays the reference, without a query per change.
   protected updated(): void {
     if (!this.hass || !this._config) return;
+    // A dialog whose site is gone is closed for good, not opened again by itself when the site comes back.
+    if (this._dialog && !this.shadowRoot!.querySelector('chargespot-history')) this._dialog = undefined;
     if (!this._historyAt) {
       this._fetchHistory();
       return;
@@ -609,12 +610,19 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     `;
   }
 
+  // By the points they are for, until the history changes: a week of it is too much to go through on every render.
+  private _typicals = new Map<string, Typical | undefined>();
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has('_history')) this._typicals.clear();
+  }
+
   /** How long an occupation at the site usually lasts, from the history the card holds. */
   private _typical(station: Station): Typical | undefined {
-    return typicalOccupation(
-      this._history,
-      station.points.map((p) => p.entityId),
-    );
+    const ids = station.points.map((p) => p.entityId);
+    const key = ids.join();
+    if (!this._typicals.has(key)) this._typicals.set(key, typicalOccupation(this._history, ids));
+    return this._typicals.get(key);
   }
 
   /** The shortest likely wait until a busy point of the site is free, in ms. */
@@ -721,12 +729,9 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   protected render(): TemplateResult {
     if (!this._config || !this.hass) return html``;
-    const { plugs, min_power } = this._config;
+    const { entities, names, spaces, plugs, min_power } = this._config;
     // Filtered points are left out entirely, so the counts and the trend cover only what fits the car.
-    const entities = this._config.entities.filter(
-      (id) => !this.hass.states[id] || pointMatches(pointState(this.hass, id)!, plugs, min_power),
-    );
-    const groups = groupStations(this.hass, entities, this._config.names, this._config.spaces);
+    const groups = groupStations(this.hass, entities, names, spaces, (p) => pointMatches(p, plugs, min_power));
     // A missing entity has no address, so it is a group of its own without a state: it shows its warning, but is no
     // site, in the list, the title's count or the history of all sites.
     const missing = groups.filter((s) => !s.points.some((p) => p.stateObj));

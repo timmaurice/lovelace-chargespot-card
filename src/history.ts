@@ -101,8 +101,8 @@ export class ChargeSpotHistory extends LitElement {
     else if (appended !== this._history) this._history = appended;
   }
 
-  // A picked site that left the card's sites (all its points without data for a while, so it has no address) is
-  // dropped: the dialog goes back to all sites for good instead of showing them under a back arrow.
+  // A picked site that left the card's sites (its points were removed) is dropped: the dialog goes back to all sites
+  // for good instead of showing them under a back arrow.
   protected willUpdate(): void {
     if (this._picked && !this.sites?.some((s) => s.key === this._picked)) this._picked = undefined;
   }
@@ -472,7 +472,6 @@ export class ChargeSpotHistory extends LitElement {
     tip.style.top = `${ev.clientY - box.top + dialog.scrollTop}px`;
   };
 
-  /** The week's site timeline folded into one day: per hour, how much of the time no point was free. */
   /** The week's site timeline folded into weekdays and hours: per cell, how many points were free on average. */
   private _typicalWeek(site: Segment[], lang: string, percent: Intl.NumberFormat): TemplateResult {
     const hour = new Intl.DateTimeFormat(lang, { hour: 'numeric' });
