@@ -2505,6 +2505,31 @@ describe('ChargeSpotBadge', () => {
     expect(root.querySelector('.badge')!.getAttribute('style')).toContain('var(--cs-occupied) 66.7%');
   });
 
+  it('renders again only for its own site, and for a point that turns out to stand there', async () => {
+    const el = new ChargeSpotBadge();
+    el.setConfig({ type: 'custom:chargespot-badge', entity: 'sensor.b' });
+    const cloud = (id: string) => ({ [id]: { entity_id: id, platform: 'chargecloud' } });
+    const house: HomeAssistant = {
+      ...hass,
+      states: { ...hass.states, 'sensor.late': point('sensor.late', 'unavailable') },
+      entities: { ...hass.entities, ...cloud('sensor.c'), ...cloud('sensor.late') },
+    };
+    el.hass = house;
+    document.body.append(el);
+    await el.updateComplete;
+    const renders = vi.spyOn(el as unknown as { render(): unknown }, 'render');
+    const change = async (state: HassEntity) => {
+      el.hass = { ...el.hass, states: { ...el.hass.states, [state.entity_id]: state } };
+      await el.updateComplete;
+      return renders.mock.calls.length;
+    };
+    // Another site's point, then one of its own, then one that had no data (and no address) until now.
+    expect(await change({ ...hass.states['sensor.c'], state: 'AVAILABLE' })).toBe(0);
+    expect(await change({ ...hass.states['sensor.a'], state: 'CHARGING' })).toBe(1);
+    expect(await change(point('sensor.late', 'AVAILABLE', site))).toBe(2);
+    expect(text(el.shadowRoot!)).toBe('Alexanderplatz Berlin 1 von 3 frei');
+  });
+
   it('takes an own name, can hide it, and warns about a missing entity', async () => {
     expect(text(await badge({ name: 'Büro' }))).toBe('Büro 1 von 2 frei');
     expect(text(await badge({ show_name: false }))).toBe('1 von 2 frei');

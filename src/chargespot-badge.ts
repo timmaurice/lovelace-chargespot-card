@@ -55,11 +55,14 @@ export class ChargeSpotBadge extends LitElement {
     return document.createElement('chargespot-badge-editor');
   }
 
-  // A new `hass` comes on every state change in the house; the badge's site can be any charging point's.
+  // The points a fixed badge's site has, and those that have not told theirs yet: it can turn out to be this one.
+  private _watched: string[] = [];
+
+  // A new `hass` comes on every state change in the house; the nearest free site can be any charging point's.
   protected shouldUpdate(changed: PropertyValues): boolean {
     if (!this._config || changed.size > 1 || !changed.has('hass')) return true;
     const from = this._config.nearest_free_from;
-    const watched = [...supportedSensors(this.hass), ...(from ? [from] : [])];
+    const watched = from ? [...supportedSensors(this.hass), from] : this._watched;
     return hassChanged(changed.get('hass') as HomeAssistant | undefined, this.hass, watched);
   }
 
@@ -76,6 +79,7 @@ export class ChargeSpotBadge extends LitElement {
     }
     const station =
       sites.find((s) => s.points.some((p) => p.entityId === entity)) ?? groupStations(this.hass, [entity])[0];
+    this._watched = [station, ...sites.filter((s) => !s.address)].flatMap((s) => s.points.map((p) => p.entityId));
     return { station: this._config.spaces ? { ...station, spaces: this._config.spaces } : station };
   }
 
