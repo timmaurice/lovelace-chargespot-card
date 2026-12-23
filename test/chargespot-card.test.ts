@@ -29,6 +29,7 @@ import {
   supportedSensors,
   knownSites,
   queryHistory,
+  appendChanges,
   bridgeRestarts,
   siteSegments,
   weekHours,
@@ -799,6 +800,80 @@ describe('EnBW Charge Stations (mKenfenheuer/enbw_chargestations)', () => {
     };
     const answer = await queryHistory({ ...station, callWS: async <T>() => history as T }, [free.entity_id], hour);
     expect(answer[free.entity_id].map((e) => availability(e.s))).toEqual(['occupied', 'available']);
+  });
+});
+
+describe('closed hours in the history (mKenfenheuer/enbw_chargestations)', () => {
+  // A garage open from 7 to 22 o'clock, as the recorder keeps it: on and off only, the station's "Open now" sensor
+  // written 0.1 ms before its points in the same run.
+  const ids = { a: 'binary_sensor.gar_charge_point_1', b: 'binary_sensor.gar_charge_point_2' };
+  const open = 'binary_sensor.gar_open_now';
+  const at = (day: number, h: number) => new Date(2026, 11, day, h).getTime() / 1000;
+  const gap = 0.0001;
+  const row = (s: string, lu: number) => ({ s, lu });
+  const rows = () => ({
+    [open]: [1, 2, 3].flatMap((day) => [row('on', at(day, 7)), row('off', at(day, 22))]),
+    // One car a day for 45 minutes; free otherwise, but on every night, as the station is closed.
+    [ids.a]: [1, 2, 3].flatMap((day) => [
+      row('off', at(day, 7) + gap),
+      row('on', at(day, 12)),
+      row('off', at(day, 12) + 45 * 60),
+      row('on', at(day, 22) + gap),
+    ]),
+    // A car that stays over the first night: no row at closing and opening, as the point stays on.
+    [ids.b]: [
+      row('off', at(1, 7) + gap),
+      row('on', at(1, 20)),
+      row('off', at(2, 9)),
+      row('on', at(2, 22) + gap),
+      row('off', at(3, 7) + gap),
+    ],
+  });
+  const garage: HomeAssistant = {
+    ...hass,
+    states: {
+      [ids.a]: point(ids.a, 'on', { state: 'AVAILABLE' }),
+      [ids.b]: point(ids.b, 'on', { state: 'AVAILABLE' }),
+      [open]: point(open, 'off'),
+    },
+    entities: Object.fromEntries(
+      [ids.a, ids.b, open].map((id) => [
+        id,
+        {
+          entity_id: id,
+          device_id: 'gar',
+          platform: 'enbw_chargestations',
+          translation_key: id === open ? 'station_open' : 'charge_point',
+        },
+      ]),
+    ),
+    devices: { gar: { id: 'gar', name: 'Invalidenstraße 50, 10557 Berlin, DE' } },
+  };
+
+  it('counts the cars as sessions, not the closed nights', async () => {
+    let asked: unknown;
+    const callWS = async <T>(message: object) => {
+      asked = (message as { entity_ids: string[] }).entity_ids;
+      return rows() as T;
+    };
+    const answer = await queryHistory({ ...garage, callWS }, Object.values(ids), hour);
+    expect(asked).toEqual([ids.a, ids.b, open]);
+    expect(Object.keys(answer)).toEqual(Object.values(ids));
+    expect(occupations(answer[ids.a]).map((ms) => ms / 60_000)).toEqual([45, 45, 45]);
+    // Free again at 7: the opening itself is no session of a fraction of a millisecond.
+    expect(answer[ids.a].slice(3, 6).map((e) => availability(e.s))).toEqual(['closed', 'available', 'occupied']);
+    // Nobody can tell whether the car stayed: closed for the night, occupied before and after.
+    expect(sessions(answer[ids.b])).toEqual([
+      { start: at(1, 20) * 1000, end: at(1, 22) * 1000 },
+      { start: at(2, 7) * 1000, end: at(2, 9) * 1000 },
+    ]);
+  });
+
+  it('adds a closing station to the history the card holds as closed, not as a car', () => {
+    const closing = { ...garage, states: { ...garage.states } };
+    closing.states[ids.a] = { ...garage.states[ids.a], last_changed: new Date(at(3, 22) * 1000).toISOString() };
+    const held = { [ids.a]: [row('AVAILABLE', at(3, 7))] };
+    expect(appendChanges(closing, held, [ids.a])?.[ids.a].map((e) => e.s)).toEqual(['AVAILABLE', 'CLOSED']);
   });
 });
 

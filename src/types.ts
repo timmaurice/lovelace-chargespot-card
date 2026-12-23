@@ -117,6 +117,8 @@ export interface Vendor {
   onOff?: [on: string, off: string];
   /** The point's status from its attributes, when the state itself says less (e.g. only on or off). */
   status?: (attributes: HassEntity['attributes'], hass: HomeAssistant, entityId: string) => string | undefined;
+  /** The entity that is off while the station is closed, for points whose on or off then says occupied. */
+  openSensor?: (hass: HomeAssistant, entityId: string) => string | undefined;
   /** Which of its sensors are charge points, when it also makes others (counts, power); all sensors without. */
   isPoint?: (entry: HassEntityRegistryDisplayEntry) => boolean;
   /** Status names beyond the OCPI ones every provider shares. */

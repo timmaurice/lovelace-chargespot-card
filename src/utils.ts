@@ -954,8 +954,29 @@ export function bridgeRestarts(entries: { s: string; lu: number }[]): { s: strin
 }
 
 /**
+ * A point's occupied stretches as closed while its station was: `open` is the history of its "open now" sensor. The
+ * integration writes that sensor and the points in one go, a fraction of a millisecond apart: a status that lasts
+ * less than a second is that gap, not a car.
+ */
+function withClosedHours(entries: { s: string; lu: number }[], open: { s: string; lu: number }[]) {
+  const result: { s: string; lu: number }[] = [];
+  let own: string | undefined;
+  let closed = false;
+  const rows = [...open.map((e) => ({ ...e, station: true })), ...entries.map((e) => ({ ...e, station: false }))];
+  for (const { s, lu, station } of rows.sort((a, b) => a.lu - b.lu)) {
+    if (station) closed = s === 'off';
+    else own = s;
+    if (own === undefined) continue;
+    if (result.length && lu - result[result.length - 1].lu < 1) result.pop();
+    const status = closed && availability(own) === 'occupied' ? 'CLOSED' : own;
+    if (result[result.length - 1]?.s !== status) result.push({ s: status, lu });
+  }
+  return result;
+}
+
+/**
  * The history with the points' current states added where they changed after its last entry, in the form
- * `queryHistory` gives (on/off mapped per provider); the same object when nothing changed. Undefined when a point
+ * `queryHistory` gives (on/off mapped per provider, closed hours told apart); the same object when nothing changed. Undefined when a point
  * changed but shows the status of its last entry again (a car swap in between): only a new fetch has the change.
  */
 export function appendChanges(
@@ -971,7 +992,9 @@ export function appendChanges(
     const entries = history[id] ?? [];
     if (entries.length && lu <= entries[entries.length - 1].lu) continue;
     const vendor = vendorOf(hass, id);
-    const s = vendor?.onOff ? fromOnOff(vendor, stateObj.state) : stateObj.state;
+    const own = fromOnOff(vendor, stateObj.state);
+    const closed = hass.states[vendor?.openSensor?.(hass, id) ?? '']?.state === 'off';
+    const s = closed && availability(own) === 'occupied' ? 'CLOSED' : own;
     if (entries.length && s === entries[entries.length - 1].s) return undefined;
     if (next === history) next = { ...history };
     next[id] = [...entries, { s, lu }];
@@ -979,19 +1002,26 @@ export function appendChanges(
   return next;
 }
 
-/** Home Assistant's history API, without attributes: only the states are needed. Restart gaps are bridged. */
+/**
+ * Home Assistant's history API, without attributes: only the states are needed. Restart gaps are bridged, and the
+ * hours a station was closed told apart from occupied where it has a sensor for them.
+ */
 export async function queryHistory(hass: HomeAssistant, entityIds: string[], periodMs: number): Promise<HistoryStates> {
+  const openSensors = new Map(entityIds.map((id) => [id, vendorOf(hass, id)?.openSensor?.(hass, id)]));
   const history = await hass.callWS<HistoryStates>({
     type: 'history/history_during_period',
     start_time: new Date(Date.now() - periodMs).toISOString(),
-    entity_ids: entityIds,
+    entity_ids: [...new Set([...entityIds, ...openSensors.values()])].filter((id) => id !== undefined),
     minimal_response: true,
     no_attributes: true,
   });
-  for (const [entityId, entries] of Object.entries(history)) {
+  const points: HistoryStates = {};
+  for (const entityId of entityIds) {
+    if (!history[entityId]) continue;
     const vendor = vendorOf(hass, entityId);
-    if (vendor?.onOff) for (const entry of entries) entry.s = fromOnOff(vendor, entry.s);
-    history[entityId] = bridgeRestarts(entries);
+    const entries = history[entityId].map((entry) => ({ ...entry, s: fromOnOff(vendor, entry.s) }));
+    const open = history[openSensors.get(entityId) ?? ''] ?? [];
+    points[entityId] = bridgeRestarts(open.some((e) => e.s === 'off') ? withClosedHours(entries, open) : entries);
   }
-  return history;
+  return points;
 }
