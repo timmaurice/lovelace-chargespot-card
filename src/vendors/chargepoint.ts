@@ -1,4 +1,5 @@
 import type { Vendor } from '../types.js';
+import { deviceOf } from './shared/device.js';
 import { connectorFromName } from './shared/plugNames.js';
 
 // The station's number in its device identifier, the port's in the entity ID (…_port_2_ccs1).
@@ -30,8 +31,9 @@ export const chargepoint: Vendor = {
   // ChargePoint has no EVSE ID: station and port number, the port's from its entity ID or, once renamed, its name
   // ("Port 2 (CCS1)").
   details: (hass, entityId) => {
-    const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
-    const station = device?.identifiers?.find(([domain]) => domain === 'chargepoint')?.[1].match(STATION)?.[1];
+    const station = deviceOf(hass, entityId)
+      ?.identifiers?.find(([domain]) => domain === 'chargepoint')?.[1]
+      .match(STATION)?.[1];
     const name = String(hass.states[entityId]?.attributes.friendly_name ?? '');
     const port = PORT.exec(entityId)?.[1] ?? /\bPort (\d+)\b/.exec(name)?.[1];
     return station && port ? { evse_id: `${station}*${port}` } : undefined;

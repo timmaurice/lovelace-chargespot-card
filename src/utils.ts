@@ -10,11 +10,7 @@ import {
 } from './types.js';
 import { localize } from './localize';
 import { VENDORS } from './vendors/index.js';
-import { siblings } from './vendors/shared/device.js';
-
-export type { Availability };
-
-export const SUPPORTED_PLATFORMS: readonly string[] = VENDORS.map((v) => v.platform);
+import { deviceOf, siblings } from './vendors/shared/device.js';
 
 /** Whether an entity is one charging point of a supported integration. */
 export function isPointSensor(entry?: HassEntityRegistryDisplayEntry): boolean {
@@ -287,7 +283,7 @@ export function groupStations(
   });
   // A point without data whose whole location has none either (Public EV Chargers makes a device per location, and
   // a site can be several) still belongs with its site: the point of another location on a device of the same name.
-  const deviceName = (entityId: string) => hass.devices?.[hass.entities?.[entityId]?.device_id ?? '']?.name ?? '';
+  const deviceName = (entityId: string) => deviceOf(hass, entityId)?.name ?? '';
   const byDevice = new Map(
     found.filter((f) => f.address && deviceName(f.entityId)).map((f) => [deviceName(f.entityId), f]),
   );
@@ -298,7 +294,7 @@ export function groupStations(
       address,
       entityId: source,
     } = point.address ? { ...point, entityId } : (byDevice.get(deviceName(entityId)) ?? { ...point, entityId });
-    const device = hass.devices?.[hass.entities?.[source]?.device_id ?? ''];
+    const device = deviceOf(hass, source);
     // Without an address anywhere (all of a station's entities without data, as mKenfenheuer's drop their attributes),
     // its device still holds its points together.
     const key = address || (device?.name ? `device:${device.name}` : entityId);
@@ -342,8 +338,7 @@ export function groupStations(
  */
 export function evseId(hass: HomeAssistant, entityId: string, stateObj?: HassEntity): string | undefined {
   if (typeof stateObj?.attributes.evse_id === 'string') return stateObj.attributes.evse_id;
-  const device = hass.devices?.[hass.entities?.[entityId]?.device_id ?? ''];
-  return device?.identifiers?.find(([domain]) => domain === 'chargecloud')?.[1];
+  return deviceOf(hass, entityId)?.identifiers?.find(([domain]) => domain === 'chargecloud')?.[1];
 }
 
 /**
@@ -417,7 +412,7 @@ export function describePoint(
  */
 function ownName(stateObj: HassEntity, hass?: HomeAssistant): string {
   const name = stateObj.attributes.friendly_name || stateObj.entity_id;
-  const device = hass?.devices?.[hass.entities?.[stateObj.entity_id]?.device_id ?? ''];
+  const device = deviceOf(hass, stateObj.entity_id);
   const prefix = device?.name_by_user || device?.name;
   return prefix && name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length).trim() : name;
 }

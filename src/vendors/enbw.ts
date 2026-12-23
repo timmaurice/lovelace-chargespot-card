@@ -1,4 +1,5 @@
 import type { Vendor } from '../types.js';
+import { manufacturer } from './shared/device.js';
 import { connectorFromName } from './shared/plugNames.js';
 
 /**
@@ -14,8 +15,8 @@ export const enbw: Vendor = {
     Array.isArray(plug_types) ? plug_types.map((name) => connectorFromName(name, max_power_kw)) : undefined,
   // The operator's own change time, which reaches back before Home Assistant saw the point.
   changedAt: ({ status_changed_at }) => (typeof status_changed_at === 'string' ? status_changed_at : undefined),
-  // The operator is the device's manufacturer ("Q-Park Germany"); the device name is only the address.
-  operator: (hass, entityId) => hass.devices?.[hass.entities?.[entityId]?.device_id ?? '']?.manufacturer,
+  // "Q-Park Germany"
+  operator: manufacturer,
   // "Alexanderstr. 4, 10178 Berlin, DE" → "Alexanderstr. 4, 10178 Berlin".
   siteName: (name) => name.replace(/,\s*[A-Z]{2}$/, ''),
 };
