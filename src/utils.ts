@@ -269,14 +269,15 @@ export function navUrl(station: Station, provider: ChargeSpotCardConfig['map_pro
 const lastSites = new Map<string, { attrs: HassEntity['attributes']; address: string; operator?: string }>();
 
 /**
- * Groups the configured charging points by the site they stand at, keeping the configured order.
- * Points without an address each get their own group.
+ * Groups the configured charging points by the site they stand at, keeping the configured order; points that are not
+ * `wanted` are left out. Points without an address each get their own group.
  */
 export function groupStations(
   hass: HomeAssistant,
   entityIds: string[],
   names: Record<string, string> = {},
   spaces: Record<string, number> = {},
+  wanted: (stateObj: HassEntity) => boolean = () => true,
 ): Station[] {
   const stations = new Map<string, Station>();
   // EnBW keeps the address and position on the station's own entity, not on its points: look on the device.
@@ -286,8 +287,9 @@ export function groupStations(
     );
     return sibling ? hass.states[sibling.entity_id].attributes : {};
   };
-  const found = entityIds.map((entityId) => {
+  const found = entityIds.flatMap((entityId) => {
     const stateObj = pointState(hass, entityId);
+    if (stateObj && !wanted(stateObj)) return [];
     const own = stateObj?.attributes ?? {};
     const attrs = typeof own.address !== 'string' ? { ...deviceSite(entityId), ...own } : own;
     const street = typeof attrs.address === 'string' ? attrs.address.replace(/\s+/g, ' ').trim() : '';
@@ -664,8 +666,13 @@ export function siteSegments(
   end: number,
   spaces?: number,
 ): Segment[] {
+  // Of the entries before `start` only the last one counts: the card may hold a week for a day's bars.
   const events = entityIds
-    .flatMap((id) => (history[id] ?? []).map((e) => ({ id, t: e.lu * 1000, s: e.s })))
+    .flatMap((id) => {
+      const entries = history[id] ?? [];
+      const first = entries.findIndex((_, i) => !(entries[i + 1]?.lu * 1000 <= start));
+      return entries.slice(Math.max(first, 0)).map((e) => ({ id, t: e.lu * 1000, s: e.s }));
+    })
     .sort((a, b) => a.t - b.t);
   // Per status how many points have it now: an event moves only its own point's count, so a site's level is a
   // lookup, not a pass over all its points.
