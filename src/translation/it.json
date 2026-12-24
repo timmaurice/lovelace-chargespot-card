@@ -83,7 +83,7 @@
       "never_full_hours": "In questo periodo mai piena a nessuna ora",
       "refill": "Un punto liberato viene di solito ripreso dopo {duration}",
       "rank_fault": "Ordina per guasti",
-      "fault": "fuori servizio o senza dati il {share} del tempo",
+      "fault": "fuori servizio il {share} del tempo",
       "show_less": "Mostra meno",
       "page": "{from}–{to} di {total}",
       "previous": "Pagina precedente",

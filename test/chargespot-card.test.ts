@@ -360,7 +360,7 @@ describe('refills and hourlyFull', () => {
     expect([full[9], full[10]]).toEqual([1, undefined]);
   });
 
-  it('counts out of order and no data as faults, but not a station closed for the night', () => {
+  it('counts out of order as a fault, of the time with data: not an outage, nor a station closed for the night', () => {
     const at = (h: number) => (h * hour) / 1000;
     const entries = [
       { s: 'AVAILABLE', lu: at(0) },
@@ -369,8 +369,9 @@ describe('refills and hourlyFull', () => {
       { s: 'unavailable', lu: at(5) },
       { s: 'AVAILABLE', lu: at(6) },
     ];
-    expect(faultShare(entries, 0, 8 * hour)).toBe(2 / 8);
+    expect(faultShare(entries, 0, 8 * hour)).toBe(1 / 7);
     expect(faultShare([], 0, hour)).toBe(0);
+    expect(faultShare([{ s: 'unavailable', lu: 0 }], 0, hour)).toBe(0);
   });
 
   it('finds the emptiest daytime stretch, stopping at an hour without data', () => {
@@ -409,7 +410,11 @@ describe('sessions', () => {
         { s: 'AVAILABLE', lu: at(60) },
         { s: 'CHARGING', lu: at(70) },
       ]),
-    ).toEqual([{ end: 600_000 }, { start: 1_200_000, end: 3_600_000 }, { start: 4_200_000 }]);
+    ).toEqual([
+      { from: 0, end: 600_000 },
+      { from: 1_200_000, start: 1_200_000, end: 3_600_000 },
+      { from: 4_200_000, start: 4_200_000 },
+    ]);
     expect(sessions()).toEqual([]);
   });
 
@@ -424,7 +429,10 @@ describe('sessions', () => {
         { s: 'CHARGING', lu: at(300) },
         { s: 'AVAILABLE', lu: at(320) },
       ]),
-    ).toEqual([{ start: 600_000, end: 2_400_000 }, { end: 19_200_000 }]);
+    ).toEqual([
+      { from: 600_000, start: 600_000, end: 2_400_000 },
+      { from: 18_000_000, end: 19_200_000 },
+    ]);
     // Data gone for longer than a restart and not back yet: the session ends where it stopped.
     const now = Date.now() / 1000;
     expect(
@@ -433,7 +441,7 @@ describe('sessions', () => {
         { s: 'CHARGING', lu: now - 4 * 3600 },
         { s: 'unavailable', lu: now - 3 * 3600 },
       ]),
-    ).toEqual([{ start: (now - 4 * 3600) * 1000, end: (now - 3 * 3600) * 1000 }]);
+    ).toEqual([{ from: (now - 4 * 3600) * 1000, start: (now - 4 * 3600) * 1000, end: (now - 3 * 3600) * 1000 }]);
     // The lane's longest occupation agrees: 30 minutes, not until the data came back.
     const lane = statusSegments(
       [
@@ -710,6 +718,34 @@ describe('EnBW (kegelmeier/ha-enbw)', () => {
     expect(root.querySelector('.address')).toBeNull();
     card.remove();
   });
+
+  it('counts occupied-since from the car, not from a change between OCCUPIED and BLOCKED', async () => {
+    const id = point1.entity_id;
+    const ago = (min: number) => now - min * 60_000;
+    const since = async (rows: { s: string; lu: number }[]) => {
+      const blocked = point(id, 'BLOCKED', {
+        ...point1.attributes,
+        status_changed_at: new Date(ago(5)).toISOString(),
+      });
+      blocked.last_changed = new Date(ago(5)).toISOString();
+      const card = document.createElement('chargespot-card') as ChargeSpotCard;
+      card.setConfig({ type: 'custom:chargespot-card', entities: [id] });
+      card.hass = {
+        ...enbw,
+        states: { ...enbw.states, [id]: blocked },
+        callWS: async <T>() => ({ [id]: rows }) as T,
+      };
+      document.body.append(card);
+      await new Promise((resolve) => setTimeout(resolve));
+      await card.updateComplete;
+      card.remove();
+      return card.shadowRoot!.querySelector('.since')?.textContent;
+    };
+    const row = (s: string, min: number) => ({ s, lu: ago(min) / 1000 });
+    expect(await since([row('AVAILABLE', 600), row('OCCUPIED', 125), row('BLOCKED', 5)])).toBe('2 Std.');
+    // Without such a change the operator's time stays the one to go by.
+    expect(await since([row('AVAILABLE', 600), row('BLOCKED', 4)])).toBe('5 Min.');
+  });
 });
 
 describe('EnBW Charge Stations (mKenfenheuer/enbw_chargestations)', () => {
@@ -864,8 +900,8 @@ describe('closed hours in the history (mKenfenheuer/enbw_chargestations)', () =>
     expect(answer[ids.a].slice(3, 6).map((e) => availability(e.s))).toEqual(['closed', 'available', 'occupied']);
     // Nobody can tell whether the car stayed: closed for the night, occupied before and after.
     expect(sessions(answer[ids.b])).toEqual([
-      { start: at(1, 20) * 1000, end: at(1, 22) * 1000 },
-      { start: at(2, 7) * 1000, end: at(2, 9) * 1000 },
+      { from: at(1, 20) * 1000, start: at(1, 20) * 1000, end: at(1, 22) * 1000 },
+      { from: at(2, 7) * 1000, start: at(2, 7) * 1000, end: at(2, 9) * 1000 },
     ]);
   });
 
@@ -1311,13 +1347,14 @@ describe('changedSince', () => {
       { s: 'unavailable', lu: at(1) },
       { s: 'CHARGING', lu: at(0.9) },
     ];
-    expect(changedSince(entries, 'occupied')).toEqual({ since: now - 6 * hour, atLeast: false });
+    expect(changedSince(entries, 'occupied')).toEqual({ since: now - 6 * hour, atLeast: false, renamed: false });
   });
 
   it('marks a state older than the history as a lower bound', () => {
     expect(changedSince([{ s: 'CHARGING', lu: at(24) }], 'occupied')).toEqual({
       since: now - 24 * hour,
       atLeast: true,
+      renamed: false,
     });
   });
 
@@ -1566,6 +1603,46 @@ describe('ChargeSpotCard', () => {
     expect(calls).toBe(1);
     expect(card.shadowRoot!.querySelector('.since.fresh')?.textContent).toBe('seit 1 Min.');
     card.remove();
+  });
+
+  it('asks once after a restart, whose new change time the recorder has no entry for', async () => {
+    let calls = 0;
+    const card = document.createElement('chargespot-card') as ChargeSpotCard;
+    card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.a', 'sensor.b'] });
+    const restarted = { ...hass.states['sensor.a'], last_changed: new Date(now - 10 * 60_000).toISOString() };
+    const states = { ...hass.states, 'sensor.a': restarted };
+    card.hass = { ...hass, states, callWS: async <T>() => (calls++, history) as T };
+    document.body.append(card);
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    // The other point changes: sensor.a still shows the status of its last entry, but that is no car swap.
+    const b = { ...hass.states['sensor.b'], state: 'AVAILABLE', last_changed: new Date(now - 60_000).toISOString() };
+    card.hass = { ...card.hass, states: { ...states, 'sensor.b': b } };
+    await new Promise((resolve) => setTimeout(resolve));
+    await card.updateComplete;
+    expect(calls).toBe(1);
+    card.remove();
+  });
+
+  it('reads no history for tiles and for compact rows without bars, which show nothing from it', async () => {
+    const queries = async (config: Record<string, unknown>) => {
+      let calls = 0;
+      const card = document.createElement('chargespot-card') as ChargeSpotCard;
+      card.hass = { ...hass, callWS: async <T>() => (calls++, history) as T };
+      const set = (more: object) => card.setConfig({ type: 'custom:chargespot-card', entities: ['sensor.b'], ...more });
+      set(config);
+      document.body.append(card);
+      await new Promise((resolve) => setTimeout(resolve));
+      const before = calls;
+      // Switched to the list in the editor, it reads it.
+      set({});
+      await new Promise((resolve) => setTimeout(resolve));
+      card.remove();
+      return [before, calls - before];
+    };
+    expect(await queries({ layout: 'tile' })).toEqual([0, 1]);
+    expect(await queries({ layout: 'compact', trend: false })).toEqual([0, 1]);
+    expect(await queries({ layout: 'compact' })).toEqual([1, 1]);
   });
 
   it('names the last status a point told while it tells none, e.g. out of order before a restart', async () => {
@@ -2546,6 +2623,14 @@ describe('ChargeSpotBadge', () => {
     expect(text(await badge({ entity: 'sensor.gone' }))).toBe('Entität nicht gefunden: sensor.gone');
   });
 
+  it('takes its open history along when it leaves the page, e.g. on the browser going back', async () => {
+    const root = await badge({});
+    root.querySelector<HTMLElement>('.badge')!.click();
+    expect(document.body.querySelector('chargespot-history')).not.toBeNull();
+    root.host.remove();
+    expect(document.body.querySelector('chargespot-history')).toBeNull();
+  });
+
   it('opens the history of its site on tap, stubs with a charging point and shows up in the badge picker', async () => {
     const root = await badge({});
     root.querySelector<HTMLElement>('.badge')!.click();
@@ -2556,7 +2641,8 @@ describe('ChargeSpotBadge', () => {
     await history.updateComplete;
     // The open dialog follows a change of state: the badge hands it on.
     const host = root.host as ChargeSpotBadge;
-    host.hass = { ...hass, states: { ...hass.states, 'sensor.a': { ...hass.states['sensor.a'], state: 'CHARGING' } } };
+    const taken = { ...hass.states['sensor.a'], state: 'CHARGING', last_changed: new Date(now).toISOString() };
+    host.hass = { ...hass, states: { ...hass.states, 'sensor.a': taken } };
     await host.updateComplete;
     expect(history.station.points.map((p) => p.stateObj?.state)).toEqual(['CHARGING', 'CHARGING']);
     history.shadowRoot!.querySelector('dialog')!.close();
@@ -2689,6 +2775,49 @@ describe('siblings', () => {
 });
 
 describe('renderStats', () => {
+  it('measures a session already on after an outage from when the data came back, not from the start of the week', () => {
+    const start = now - 7 * 24 * hour;
+    const at = (h: number) => (start + h * hour) / 1000;
+    // 5 hours without data, a car there when it comes back; the day before a session of 3 hours.
+    const history = {
+      p: [
+        { s: 'AVAILABLE', lu: at(0) },
+        { s: 'CHARGING', lu: at(80) },
+        { s: 'AVAILABLE', lu: at(83) },
+        { s: 'unavailable', lu: at(100) },
+        { s: 'CHARGING', lu: at(105) },
+        { s: 'AVAILABLE', lu: at(107) },
+      ],
+    };
+    const el = document.createElement('div');
+    const list = (order: 'latest' | 'longest') => {
+      const none = () => {};
+      draw(
+        renderStats(
+          { language: 'de' } as HomeAssistant,
+          history,
+          [{ name: 'p', ids: ['p'] }],
+          false,
+          { start, end: now },
+          {
+            order,
+            rankBy: 'count',
+            expanded: false,
+            page: 0,
+            onOrder: none,
+            onRankBy: none,
+            onExpand: none,
+            onPage: none,
+          },
+        ),
+        el,
+      );
+      return [...el.querySelectorAll('.session-length')].map((e) => e.textContent!.trim());
+    };
+    expect(list('longest')).toEqual(['3h', '≥ 2h']);
+    expect(list('latest')).toEqual(['≥ 2h', '3h']);
+  });
+
   it('pages the list of sessions and folds the ranking again', () => {
     const start = now - 7 * 24 * hour;
     const at = (h: number) => (start + h * hour) / 1000;

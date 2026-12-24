@@ -57,6 +57,19 @@ const group = (name: string, icon: string, schema: object[]) => ({
   schema,
 });
 
+// The bars and, while they are on, the period they cover.
+const trendFields = (config: ChargeSpotCardConfig) => [
+  { name: 'trend', selector: { boolean: {} } },
+  ...(config.trend === false
+    ? []
+    : [
+        {
+          name: 'trend_hours',
+          selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
+        },
+      ]),
+];
+
 // Tiles have no folding, trend bars or address links, so their options are left out.
 const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
   { name: 'title', selector: { text: {} } },
@@ -66,31 +79,11 @@ const settingsSchema = (hass: HomeAssistant, config: ChargeSpotCardConfig) => [
     ? []
     : config.layout === 'compact'
       ? // Compact rows have only the bars of all display options.
-        [
-          group('display', 'mdi:view-list', [
-            { name: 'trend', selector: { boolean: {} } },
-            ...(config.trend === false
-              ? []
-              : [
-                  {
-                    name: 'trend_hours',
-                    selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
-                  },
-                ]),
-          ]),
-        ]
+        [group('display', 'mdi:view-list', trendFields(config))]
       : [
           group('display', 'mdi:view-list', [
             { name: 'collapsed', selector: { boolean: {} } },
-            { name: 'trend', selector: { boolean: {} } },
-            ...(config.trend === false
-              ? []
-              : [
-                  {
-                    name: 'trend_hours',
-                    selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } },
-                  },
-                ]),
+            ...trendFields(config),
             {
               name: 'just_freed_minutes',
               selector: { number: { min: 0, max: 60, step: 1, mode: 'box', unit_of_measurement: 'min' } },

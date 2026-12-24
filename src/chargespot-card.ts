@@ -116,7 +116,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     super.connectedCallback();
     this._ticker = window.setInterval(() => {
       this.requestUpdate();
-      if (Date.now() - this._historyAt > TREND_REFRESH_MS) this._fetchHistory();
+      if (this._usesHistory && Date.now() - this._historyAt > TREND_REFRESH_MS) this._fetchHistory();
     }, 60_000);
   }
 
@@ -147,6 +147,7 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
     if (!this.hass || !this._config) return;
     // A dialog whose site is gone is closed for good, not opened again by itself when the site comes back.
     if (this._dialog && !this.shadowRoot!.querySelector('chargespot-history')) this._dialog = undefined;
+    if (!this._usesHistory) return;
     if (!this._historyAt) {
       this._fetchHistory();
       return;
@@ -162,6 +163,12 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   private _changes(): string {
     return this._config.entities.map((id) => this.hass.states[id]?.last_changed).join();
+  }
+
+  /** Tiles, and compact rows without bars, show nothing from the history; their dialog reads its own. */
+  private get _usesHistory(): boolean {
+    const { layout, trend } = this._config ?? {};
+    return layout !== 'tile' && (layout !== 'compact' || trend !== false);
   }
 
   private get _periodMs(): number {
@@ -365,10 +372,12 @@ export class ChargeSpotCard extends LitElement implements LovelaceCard {
 
   /** When a point took on its status: the operator's time, else the history, else `last_changed`. */
   private _since(entityId: string, stateObj: HassEntity, status: Availability): { start: number; atLeast: boolean } {
-    // The operator's own change time, where a provider sends one, beats the recorder's shorter memory.
-    const reported = reportedChange(stateObj);
     // A change newer than the last history fetch is not in it yet; last_changed has it then.
-    const fromHistory = reported === undefined ? changedSince(this._history[entityId], status) : undefined;
+    const run = changedSince(this._history[entityId], status);
+    // The operator's own change time, where a provider sends one, beats the recorder's shorter memory, but it starts
+    // again when only the status name changes (EnBW: OCCUPIED to BLOCKED).
+    const reported = run?.renamed ? undefined : reportedChange(stateObj);
+    const fromHistory = reported === undefined ? run : undefined;
     const start = reported ?? fromHistory?.since ?? Date.parse(stateObj.last_changed);
     // "At least" only when the history reaches back to the start of the period, not for a point added since.
     const atLeast = Boolean(fromHistory?.atLeast && fromHistory.since - (this._historyAt - this._fetchMs) < 60_000);

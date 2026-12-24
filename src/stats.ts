@@ -84,11 +84,9 @@ export function renderStats(
   const whole = sites ? [] : siteSegments(history, ids, start, end, period.spaces);
   const all = groups.flatMap((g) =>
     g.ids.flatMap((id) => {
-      // A session already on when the history begins (the period's start, or later for a point added since) lasted
-      // at least from then; one still on runs until now.
-      const first = Math.max(start, (history[id]?.[0]?.lu ?? 0) * 1000);
+      // A session without a known start lasted at least since it was first seen; one still on runs until now.
       const name = g.points?.[id] ? `${g.name} · ${g.points[id]}` : g.name;
-      return sessionsOf.get(id)!.map((s) => ({ ...s, name, ms: (s.end ?? end) - (s.start ?? first) }));
+      return sessionsOf.get(id)!.map((s) => ({ ...s, name, ms: (s.end ?? end) - Math.max(start, s.from) }));
     }),
   );
   if (!all.length) return html`<div class="stats-empty">${t('none')}</div>`;
@@ -176,9 +174,7 @@ export function renderStats(
     fault: 'mdi:wrench-outline',
   };
 
-  const ordered = [...all].sort((a, b) =>
-    list.order === 'longest' ? b.ms - a.ms : (b.start ?? start) - (a.start ?? start),
-  );
+  const ordered = [...all].sort((a, b) => (list.order === 'longest' ? b.ms - a.ms : b.from - a.from));
   // The ranking folds to its first rows and unfolds again; the sessions go page by page, however many there are.
   const rows = list.expanded ? ranking : ranking.slice(0, LIMIT.ranking);
   const fold =

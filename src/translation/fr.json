@@ -83,7 +83,7 @@
       "never_full_hours": "Jamais complète à aucune heure sur cette période",
       "refill": "Un point libéré est en général repris au bout de {duration}",
       "rank_fault": "Trier par pannes",
-      "fault": "hors service ou sans données {share} du temps",
+      "fault": "hors service {share} du temps",
       "show_less": "Afficher moins",
       "page": "{from}–{to} sur {total}",
       "previous": "Page précédente",

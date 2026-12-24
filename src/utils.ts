@@ -107,19 +107,24 @@ function levelOf(has: (status: Availability) => boolean): Availability {
 /**
  * When a point took on its current availability, in ms, read from the recorder history (oldest first).
  * Unlike `last_changed` this survives a Home Assistant restart, which only adds rows with the same state or a
- * no-data gap. `atLeast` means the state is older than the history reaches.
+ * no-data gap. `atLeast` means the state is older than the history reaches, `renamed` that the provider gave it
+ * another status name on the way (EnBW's OCCUPIED and BLOCKED are both occupied).
  */
 export function changedSince(
   entries: { s: string; lu: number }[] | undefined,
   current: Availability,
-): { since: number; atLeast: boolean } | undefined {
+): { since: number; atLeast: boolean; renamed: boolean } | undefined {
   let since: number | undefined;
+  const names = new Set<string>();
+  const found = (atLeast: boolean) => (since === undefined ? undefined : { since, atLeast, renamed: names.size > 1 });
   for (let i = (entries?.length ?? 0) - 1; i >= 0; i--) {
     const status = availability(entries![i].s);
-    if (status === current) since = entries![i].lu * 1000;
-    else if (status !== 'no_data') return since === undefined ? undefined : { since, atLeast: false };
+    if (status === current) {
+      since = entries![i].lu * 1000;
+      names.add(entries![i].s);
+    } else if (status !== 'no_data') return found(false);
   }
-  return since === undefined ? undefined : { since, atLeast: true };
+  return found(true);
 }
 
 /**
@@ -774,10 +779,12 @@ const RESTART_GAP_MS = 3_600_000;
 
 /**
  * A charging session in a point's history: `start` is missing when it was already on at the first entry or after a
- * longer spell without data, `end` while it goes on. A restart's short gap does not split one; a longer one ends it
- * where the data stopped, as nobody saw how long the car stayed.
+ * longer spell without data, `end` while it goes on. `from` is when it was first seen: its start, or where the data
+ * begins or came back. A restart's short gap does not split one; a longer one ends it where the data stopped, as
+ * nobody saw how long the car stayed.
  */
 export interface Session {
+  from: number;
   start?: number;
   end?: number;
 }
@@ -800,7 +807,7 @@ export function sessions(entries: { s: string; lu: number }[] = []): Session[] {
       if (open && !unseen) open.end = t;
       open = undefined;
     }
-    if (status === 'occupied' && !open) found.push((open = i && !unseen ? { start: t } : {}));
+    if (status === 'occupied' && !open) found.push((open = i && !unseen ? { from: t, start: t } : { from: t }));
     gap = undefined;
   });
   // Data that stopped for longer than a restart and has not come back ends the session too.
@@ -849,14 +856,13 @@ export function hourlyFull(segments: Segment[]): (number | undefined)[] {
 }
 
 /**
- * The share of its time from `start` to `end` a point was out of order, told no status or had no data. Closed
- * (opening hours) is no fault.
+ * The share of the time from `start` to `end` a point was out of order, out of the time it told its status: without
+ * data nobody knows, and that is mostly Home Assistant or the integration being offline, not the point.
  */
 export function faultShare(entries: { s: string; lu: number }[] = [], start: number, end: number): number {
-  const spans = statusSegments(entries, start, end);
-  const total = spans.reduce((sum, s) => sum + s.to - s.from, 0);
-  const bad = spans.filter((s) => !['available', 'occupied', 'closed'].includes(s.status));
-  return total ? bad.reduce((sum, s) => sum + s.to - s.from, 0) / total : 0;
+  const spans = statusSegments(entries, start, end).filter((s) => told(s.status));
+  const time = (of: Segment[]) => of.reduce((sum, s) => sum + s.to - s.from, 0);
+  return spans.length ? time(spans.filter((s) => s.status === 'out_of_order')) / time(spans) : 0;
 }
 
 /**
@@ -982,10 +988,23 @@ function withClosedHours(entries: { s: string; lu: number }[], open: { s: string
   return result;
 }
 
+/** A point's current state as a history entry: on/off mapped per provider, closed hours told apart. */
+function currentEntry(hass: HomeAssistant, id: string): { s: string; lu: number } | undefined {
+  const stateObj = hass.states[id];
+  if (!stateObj) return undefined;
+  const vendor = vendorOf(hass, id);
+  const own = fromOnOff(vendor, stateObj.state);
+  const closed = hass.states[vendor?.openSensor?.(hass, id) ?? '']?.state === 'off';
+  return {
+    s: closed && availability(own) === 'occupied' ? 'CLOSED' : own,
+    lu: Date.parse(stateObj.last_changed) / 1000,
+  };
+}
+
 /**
  * The history with the points' current states added where they changed after its last entry, in the form
- * `queryHistory` gives (on/off mapped per provider, closed hours told apart); the same object when nothing changed. Undefined when a point
- * changed but shows the status of its last entry again (a car swap in between): only a new fetch has the change.
+ * `queryHistory` gives; the same object when nothing changed. Undefined when a point changed but shows the status of
+ * its last entry again (a car swap in between): only a new fetch has the change.
  */
 export function appendChanges(
   hass: HomeAssistant,
@@ -994,18 +1013,14 @@ export function appendChanges(
 ): HistoryStates | undefined {
   let next = history;
   for (const id of entityIds) {
-    const stateObj = hass.states[id];
-    if (!stateObj) continue;
-    const lu = Date.parse(stateObj.last_changed) / 1000;
+    const now = currentEntry(hass, id);
+    if (!now) continue;
     const entries = history[id] ?? [];
-    if (entries.length && lu <= entries[entries.length - 1].lu) continue;
-    const vendor = vendorOf(hass, id);
-    const own = fromOnOff(vendor, stateObj.state);
-    const closed = hass.states[vendor?.openSensor?.(hass, id) ?? '']?.state === 'off';
-    const s = closed && availability(own) === 'occupied' ? 'CLOSED' : own;
-    if (entries.length && s === entries[entries.length - 1].s) return undefined;
+    const last = entries[entries.length - 1];
+    if (last && now.lu <= last.lu) continue;
+    if (now.s === last?.s) return undefined;
     if (next === history) next = { ...history };
-    next[id] = [...entries, { s, lu }];
+    next[id] = [...entries, now];
   }
   return next;
 }
@@ -1030,6 +1045,11 @@ export async function queryHistory(hass: HomeAssistant, entityIds: string[], per
     const entries = history[entityId].map((entry) => ({ ...entry, s: fromOnOff(vendor, entry.s) }));
     const open = history[openSensors.get(entityId) ?? ''] ?? [];
     points[entityId] = bridgeRestarts(open.some((e) => e.s === 'off') ? withClosedHours(entries, open) : entries);
+    // A restart gives a point a new change time, often without a recorder entry. Added here, or `appendChanges` would
+    // take it for a car swap and ask for the whole history again on every change.
+    const now = currentEntry(hass, entityId);
+    const last = points[entityId][points[entityId].length - 1];
+    if (now && now.s === last?.s && now.lu > last.lu) points[entityId].push(now);
   }
   return points;
 }

@@ -128,6 +128,13 @@ export class ChargeSpotBadge extends LitElement {
     `;
   }
 
+  // The dialog lives outside the badge: without this it would stay on top when the browser goes back to another view.
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._dialog?.remove();
+    this._dialog = undefined;
+  }
+
   /** Opens the site's history; a badge has no card around it, so the dialog goes into the page. */
   private _openHistory(): void {
     const station = this._site()?.station;
