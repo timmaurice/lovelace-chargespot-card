@@ -168,7 +168,7 @@ Register for a free personal API key at [ladestellen.at](https://admin.ladestell
 
 </details>
 
-For both Swiss and Austrian favorite sites the card reads the EVSE ID, plugs, power and address from the site's sensor and matches each point by the number in its entity ID (`…_connector_<n>_status`), so keep those entity IDs as the integration creates them.
+For both Swiss and Austrian favorite sites the card reads the EVSE ID, plugs, power and address from the site's sensor. Swiss points can be renamed from version 1.21.2 of the integration on. Austrian ones (and older Swiss ones) are matched by the number in their entity ID (`…_connector_<n>_status`), so keep those entity IDs as the integration creates them.
 
 Other providers can follow: each one is a small file in `src/vendors/`. The card reads an OCPI-like status (`AVAILABLE`, `CHARGING`, `OUTOFORDER`, …) and the plugs from a `connectors` attribute, or from whatever the provider's file translates.
 

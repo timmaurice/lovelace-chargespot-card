@@ -1057,6 +1057,29 @@ describe('favorite sites (prusuino: ich-tanke-strom.ch, ladestellen.at)', () => 
     });
   }
 
+  it('finds a point by its own EVSE ID or number, not by its place in the list, once the site has grown', () => {
+    // E15 came later: it is the second in the list, but charge point 3.
+    const [first, second] = site.attributes.connectors as object[];
+    const added = { evse_id: 'CH*ABC*E15', number: 3, plug_types: ['CHAdeMO'], power_kw: 50 };
+    const grown = {
+      ...site,
+      attributes: { ...site.attributes, connectors: [{ ...first, number: 1 }, added, { ...second, number: 2 }] },
+    };
+    const h = make('ladestellen_at', false);
+    h.states[site.entity_id] = grown;
+    const id = (entityId: string) => evseId(h, entityId, pointState(h, entityId));
+    expect([one, two].map((p) => id(p.entity_id))).toEqual(['CH*ABC*E1', 'CH*ABC*E2']);
+    expect(describePoint(pointState(h, two.entity_id)!, 'de').label).toBe('Type 2');
+    // A renamed sensor that tells its EVSE ID keeps its details too (Swiss from 1.21.2).
+    const renamed = point('sensor.parkhaus_links', 'Frei', { evse_id: 'CH*ABC*E15' });
+    h.states[renamed.entity_id] = renamed;
+    h.entities[renamed.entity_id] = { ...h.entities[one.entity_id], entity_id: renamed.entity_id };
+    expect(describePoint(pointState(h, renamed.entity_id)!, 'de').label).toBe('CHAdeMO');
+    // The Austrian integration names its sensors by key from 1.9.0 on: a renamed one is still a charging point.
+    h.entities[renamed.entity_id].translation_key = 'connector_status';
+    expect(supportedSensors(h)).toContain(renamed.entity_id);
+  });
+
   it('reads their translated states', () => {
     expect(availability('Frei')).toBe('available');
     expect(availability('Besetzt')).toBe('occupied');
